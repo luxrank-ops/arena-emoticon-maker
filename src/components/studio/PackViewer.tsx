@@ -8,7 +8,8 @@ import { Sticker } from '@/components/Sticker';
 import { ConsistencyNotice } from '@/components/studio/ConsistencyNotice';
 import { FrameBottomSheet } from '@/components/studio/FrameBottomSheet';
 import { compressPhotoFile, loadPhoto, renderImage, runLimited, savePhoto } from '@/lib/studio/photo';
-import { downloadBlob, exportKakaoPackZip, exportPackZip, PET_PHOTO_FRAME, renderComboPreview, renderPngBlob } from '@/lib/export';
+import { downloadBlob, exportKakaoPackZip, exportPackZip, renderComboPreview, renderPngBlob } from '@/lib/export';
+import { CUTOUT_DEFAULT_OUTLINE } from '@/lib/studio/photo-cutout';
 import { formatKstDateTime } from '@/lib/time';
 import { formatBytes, KAKAO_RULES, type PackValidation } from '@/lib/packager';
 import { packFormatById } from '@/lib/pack-formats';
@@ -73,12 +74,15 @@ export function PackViewer({
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [outline, setOutline] = useState(4);
   /**
-   * 반려동물 실사(photo-sticker) 팩 — 털 끝이 뭉개지지 않도록 누끼를 따지 않고
-   * 사진 배경을 살린 둥근 프레임으로 내보낸다(2026-11-27 사용자 피드백).
+   * 반려동물 실사(photo-sticker) 팩 — 털 잔털을 정리한 다이컷 스티커(굵은 흰 테두리 + 얇은 회색 윤곽)로
+   * 내보낸다. 2026-11-27 에는 누끼 품질이 거칠어 원본 배경 프레임으로 돌렸지만,
+   * 11-29 사용자 피드백(레퍼런스 "누끼 효과만 이정도 좋아")으로 다이컷 누끼를 기본으로 되돌렸다.
    */
-  const petPhotoFrame = (initialPack.subjectKind ?? 'person') === 'pet' && initialPack.tone === 'photo-sticker';
-  /** 내보내기 공통 옵션 — 반려동물 프레임 모드에서는 외곽선(누끼 실루엣)을 쓰지 않는다. */
-  const frameOpts = petPhotoFrame ? { outline: 0, photoFrame: PET_PHOTO_FRAME } : { outline };
+  const petDieCut = (initialPack.subjectKind ?? 'person') === 'pet' && initialPack.tone === 'photo-sticker';
+  /** 내보내기 공통 옵션 — 반려동물은 다이컷 테두리 두께를 기본값(7)으로 쓴다. */
+  const frameOpts = petDieCut
+    ? { outline: CUTOUT_DEFAULT_OUTLINE, dieCut: true }
+    : { outline };
   const [kakaoMotion, setKakaoMotion] = useState<MotionId | 'none'>('none');
   const [kakaoAnim, setKakaoAnim] = useState<'apng' | 'gif'>('apng');
   const [secondPreview, setSecondPreview] = useState<string | null>(null);
@@ -448,11 +452,11 @@ export function PackViewer({
               {t(`${initialPack.size}컷 · ${initialPack.creditsSpent}크레딧 사용`, `${initialPack.size} cuts · ${initialPack.creditsSpent} credits used`)}{' '}·{' '}
               {formatKstDateTime(initialPack.createdAt)}
             </p>
-            {petPhotoFrame ? (
+            {petDieCut ? (
               <p className="mt-1 text-[10.5px] font-bold leading-relaxed text-sub">
                 {t(
-                  '반려동물 컷은 털 끝을 살리려고 배경을 지우지 않고, 흰 보더의 둥근 사진 프레임으로 저장돼요.',
-                  'Pet cuts keep the real background so fine fur stays crisp, and save inside a rounded frame with a thin white border.',
+                  '반려동물 컷은 털 잔털을 정리해 굵은 흰 테두리 스티커(다이컷)로 저장해요. 바탕은 투명해서 카톡 어디에나 붙어요.',
+                  'Pet cuts are cleaned up and saved as die-cut stickers with a thick white border on a transparent background.',
                 )}
               </p>
             ) : null}

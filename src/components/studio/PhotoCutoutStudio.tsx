@@ -64,11 +64,11 @@ import {
 } from '@/lib/studio/photo-cutout';
 
 // ─────────────────────────────────────────────────────────────
-// 내 사진 바로 누끼 스티커 (무료 · 서버 왕복 없음)
+// 내 사진 바로 다이컷 스티커 (무료 · 서버 왕복 없음)
 //  · 사진 1~12장 또는 1~3초 숏폼 동영상을 올리면 기기 안에서 배경을 떼고
-//    흰 스티커 외곽선과 캘리그라피 한 줄을 얹어 360×360 투명 APNG/GIF/PNG 로 저장한다.
-//  · 반려동물은 털 끝이 뭉개지지 않도록 '배경 유지'(원본 배경 + 흰 보더 둥근 프레임)로 마감할 수 있고,
-//    /pets 에서 들어오면(?subject=pet) 그 모드가 기본으로 켜진다.
+//    잔털을 정리한 뒤 흰 테두리 + 얇은 회색 윤곽(다이컷)과 캘리그라피 한 줄을 얹어
+//    360×360 투명 APNG/GIF/PNG 로 저장한다.
+//  · 원본 배경을 살리는 '사진 프레임' 마감도 토글로 남아 있다(기본은 다이컷).
 //  · Gemini 를 호출하지 않으므로 원가 0원·대기 없음. 사진과 영상은 서버로 보내지 않는다.
 // ─────────────────────────────────────────────────────────────
 
@@ -601,7 +601,7 @@ export function PhotoCutoutStudio({
             ? t(`✨ 카톡 규격 APNG 내려받기 완료 (${kb}KB)! 카카오 이모티콘 스튜디오 제출용 무손실 투명 규격이에요.`, `Downloaded Kakao APNG (${kb}KB)!`)
             : backdrop === 'frame'
               ? t(`🖼️ 사진 프레임 PNG 내려받기 완료 (${kb}KB)! 원본 배경을 살린 둥근 프레임 360×360 스티커예요.`, `Downloaded framed PNG (${kb}KB)!`)
-              : t(`🖼️ 투명 PNG 내려받기 완료 (${kb}KB)! 360×360 선명한 정지 스티커예요.`, `Downloaded transparent PNG (${kb}KB)!`),
+              : t(`🖼️ 투명 다이컷 PNG 내려받기 완료 (${kb}KB)! 흰 테두리 스티커 360×360 이에요.`, `Downloaded die-cut PNG (${kb}KB)!`),
       );
     } catch {
       setError(t('스티커를 만들지 못했어요. 잠시 후 다시 시도해 주세요.', 'Could not build sticker. Please try again.'));
@@ -1522,7 +1522,7 @@ export function PhotoCutoutStudio({
               </div>
             ) : null}
 
-            {/* 마감 방식 — 반려동물은 누끼 대신 원본 배경을 살린 둥근 사진 프레임 */}
+            {/* 마감 방식 — 다이컷 누끼 스티커가 기본, 원본 배경 프레임도 고를 수 있다 */}
             <div className="mt-4 rounded-xl border border-line bg-cream/50 p-3">
               <p className="text-[11px] font-black text-sub">{t('마감 방식', 'Finish')}</p>
               <div role="group" aria-label={t('마감 방식 선택', 'Choose finish')} className="mt-1.5 grid grid-cols-2 gap-1.5">
@@ -1535,7 +1535,7 @@ export function PhotoCutoutStudio({
                     backdrop === 'cutout' ? 'border-primary bg-primary text-white shadow-soft' : 'border-line bg-white text-sub hover:text-ink',
                   )}
                 >
-                  ✂️ {t('누끼 (투명)', 'Cutout (transparent)')}
+                  ✂️ {t('다이컷 스티커', 'Die-cut sticker')}
                 </button>
                 <button
                   type="button"
@@ -1552,12 +1552,12 @@ export function PhotoCutoutStudio({
               <p className="mt-1.5 text-[10px] leading-relaxed text-sub">
                 {backdrop === 'frame'
                   ? t(
-                      '사진 원본 배경을 그대로 살리고 흰 보더의 둥근 프레임으로 마감해요. 털이 있는 반려동물은 배경을 지우면 털 끝이 거칠어져서 이 방식이 더 깔끔해요.',
-                      'Keeps the real photo background and finishes it in a rounded frame with a thin white border. For furry pets this is cleaner than removing the background.',
+                      '사진 원본 배경을 그대로 살리고 흰 보더의 둥근 프레임으로 마감해요. 배경이 그대로 남아야 할 때 고르세요.',
+                      'Keeps the real photo background and finishes it in a rounded frame with a thin white border.',
                     )
                   : t(
-                      '배경을 지우고 투명 스티커로 만들어요. 사람·사물 사진에 잘 맞아요. 털이 있는 반려동물은 배경 유지가 더 깔끔해요.',
-                      'Removes the background for a transparent sticker — best for people and objects. For furry pets, keeping the background looks cleaner.',
+                      '배경을 지우고 털 잔털을 다듬어, 굵은 흰 테두리 + 얇은 회색 윤곽의 다이컷 스티커로 만들어요. 반려동물도 오린 스티커처럼 깔끔해요.',
+                      'Removes the background and tidies stray fur, then draws a thick white die-cut border with a thin grey contour — pets come out like a printed sticker.',
                     )}
               </p>
             </div>
@@ -1566,7 +1566,7 @@ export function PhotoCutoutStudio({
             {backdrop === 'cutout' ? (
               <div className="mt-4 rounded-xl border border-line bg-cream/50 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-black text-sub">{t('흰 스티커 외곽선', 'White sticker border')}</p>
+                  <p className="text-[11px] font-black text-sub">{t('흰 스티커 테두리 (다이컷)', 'White die-cut border')}</p>
                   <span className="text-[11px] font-black text-ink">{outline}px</span>
                 </div>
                 <input

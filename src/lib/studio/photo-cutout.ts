@@ -32,8 +32,8 @@ export const CUTOUT_CAPTION_MAX = 24;
 export const CUTOUT_PHOTO_SIDE = 800;
 
 /**
- * 마감 방식 — cutout: 배경을 떼고 투명 스티커 / frame: 사진 배경을 살린 둥근 사진 프레임.
- *  · 털이 있는 반려동물은 누끼 경계가 지저분해져서 frame 을 기본으로 쓴다(2026-11-27 사용자 피드백).
+ * 마감 방식 — cutout: 잔털을 다듬은 다이컷 스티커(굵은 흰 테두리 + 얇은 회색 윤곽) / frame: 사진 배경을 살린 둥근 사진 프레임.
+ *  · 11-27 에는 털 때문에 frame 이 기본이었으나, 11-29 레퍼런스 피드백(다이컷 누끼 품질 승인)으로 cutout 이 기본이다.
  */
 export type CutoutBackdrop = 'cutout' | 'frame';
 

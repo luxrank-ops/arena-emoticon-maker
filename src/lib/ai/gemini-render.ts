@@ -76,11 +76,12 @@ const CUTOUT_RULES =
   'Background separation for cutout: fill the entire background with ONE flat, uniform, single-color wash (pure white #FFFFFF preferred) with no gradient, texture, paper grain, vignette, cast shadow or backdrop objects, and keep that background color away from the subject\'s own colors. Keep the whole subject inside the frame with clear empty margin on every side so the background can be removed cleanly.';
 
 /**
- * 반려동물 실사(photo-sticker) — 털 끝이 가늘어 누끼 경계가 지저분해지므로(2026-11-27 사용자 피드백)
- * 흰 배경을 강요하지 않고, 사진처럼 자연스러운 배경을 살려 앱이 둥근 프레임으로 마감한다.
+ * 반려동물 실사(photo-sticker) — 2026-11-27 에는 털 끝이 가늘어 누끼가 지저분해져 원본 배경 프레임으로 돌렸지만,
+ * 11-29 레퍼런스 피드백("누끼 효과만 이정도 좋아")으로 다시 누끼 + 다이컷 스티커로 돌아왔다.
+ * 생성 단계에서는 단색 흰 배경만 받고, 누끼 정리·테두리는 앱(matte.ts)이 맡는다.
  */
 const PET_PHOTO_BACKGROUND_RULES =
-  'Background: keep a soft, natural, uncluttered setting behind the pet that fits the mood (a calm warm interior or gently blurred outdoor light), softly out of focus so the fur stays the hero. Do not put the pet on a flat studio-white or cut-out backdrop, and do not draw a frame, border, sticker outline, watermark or text — the app adds its own rounded frame and Korean lettering.';
+  'Background: fill the entire background with ONE flat, uniform, very light color (pure white #FFFFFF) with no gradient, texture, paper grain, vignette, cast shadow or backdrop objects, and keep clear empty margin on every side. Keep the fur edge crisp and natural against that plain background (no glow and no white outline drawn around the animal) — the app cuts the pet out, tidies stray fur and adds its own thick white die-cut sticker border with a thin grey contour, plus Korean lettering.';
 
 const LAYOUT_RULES =
   'Single person. The head and upper shoulders fill most of a square canvas at the same size and position in every image, centered, facing the viewer, eyes near the upper third. Plain solid white background. One person only. No border, no circle or frame around the subject, no watermark, and no text except a requested speech bubble.';

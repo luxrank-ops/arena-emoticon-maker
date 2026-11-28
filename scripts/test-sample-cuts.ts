@@ -60,8 +60,9 @@ for (const group of ['pet', 'couple', 'team'] as const) {
   assert.equal(new Set(sample.cuts.map((c) => c.src)).size, 3, `${group} 컷은 서로 다른 파일이어야 합니다`);
 }
 
-// 반려동물 컷은 누끼(투명 실루엣)가 아니라 '원본 배경 + 흰 보더 둥근 프레임'이다.
-//  · 모서리(프레임 밖)는 투명, 프레임 안쪽은 불투명하고, 보더 자리는 흰색이어야 한다.
+// 반려동물 컷은 다이컷 스티커다(2026-11-29) — 바탕은 투명, 실루엣 바깥에 연회색 윤곽 한 줄과 흰 테두리.
+//  · 모서리는 투명, 가운데는 불투명.
+//  · 가운데 줄을 왼쪽에서 훑었을 때 처음 만나는 불투명 픽셀은 연회색(>>흰색), 그 안쪽 몇 px 는 흰 테두리여야 한다.
 {
   const { default: sharp } = await import('sharp');
   for (const cut of PHOTO_SAMPLES.pet.cuts) {
@@ -72,13 +73,26 @@ for (const group of ['pet', 'couple', 'team'] as const) {
       return [data[i], data[i + 1], data[i + 2], data[i + 3]];
     };
     const size = info.width;
-    assert.ok(px(1, 1)[3] < 24, `${cut.src} 모서리는 투명해야 합니다(프레임 밖)`);
+    assert.ok(px(1, 1)[3] < 24, `${cut.src} 모서리는 투명해야 합니다(다이컷 바깥)`);
     const center = px(size / 2, size / 2);
-    assert.ok(center[3] > 240, `${cut.src} 프레임 안쪽은 불투명해야 합니다`);
-    const border = px(size * 0.028 + 1, size / 2);
+    assert.ok(center[3] > 240, `${cut.src} 가운데(피사체)는 불투명해야 합니다`);
+    let edgeX = -1;
+    for (let x = 0; x < size; x++) {
+      if (px(x, size / 2)[3] > 200) {
+        edgeX = x;
+        break;
+      }
+    }
+    assert.ok(edgeX > 0, `${cut.src} 가운데 줄에서 실루엣을 찾지 못했습니다`);
+    const edge = px(edgeX, size / 2);
     assert.ok(
-      border[3] > 240 && border[0] > 240 && border[1] > 240 && border[2] > 240,
-      `${cut.src} 흰 보더가 있어야 합니다`,
+      edge[0] > 160 && edge[0] < 240 && Math.abs(edge[0] - edge[2]) < 12,
+      `${cut.src} 바깥 윤곽은 연회색이어야 합니다 (${edge.join(',')})`,
+    );
+    const inner = px(edgeX + 6, size / 2);
+    assert.ok(
+      inner[3] > 240 && inner[0] > 246 && inner[1] > 246 && inner[2] > 246,
+      `${cut.src} 윤곽 안쪽에 흰 테두리가 있어야 합니다 (${inner.join(',')})`,
     );
   }
 }

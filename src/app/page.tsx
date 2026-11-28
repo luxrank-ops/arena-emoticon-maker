@@ -256,7 +256,7 @@ export default async function LandingPage({
           <div>
             <p className="eyebrow">STYLE LIBRARY</p>
             <h2 id="tone-title" className="mt-2 text-lg font-extrabold tracking-[-0.025em] sm:text-xl">사진 그대로, 아니면 그림 스타일을 골라서</h2>
-            <p className="mt-1 text-xs leading-relaxed text-sub sm:text-sm">기본은 사진 그대로 쓰는 <b>실사 짤</b>이에요. 반려동물은 털 끝을 살린 원본 배경 + 둥근 프레임, 사람은 배경을 지운 투명 스티커로 마감해요. AI로 그리면 무료 6가지, 결제하면 11가지 스타일이 모두 열려요.</p>
+            <p className="mt-1 text-xs leading-relaxed text-sub sm:text-sm">기본은 사진 그대로 쓰는 <b>실사 짤</b>이에요. 반려동물도 털 잔털을 다듬어 굵은 흰 테두리 다이컷 스티커로 오려요. AI로 그리면 무료 6가지, 결제하면 11가지 스타일이 모두 열려요.</p>
           </div>
           <Link href="/studio/upload" className="group inline-flex items-center gap-1 text-xs font-black text-primary-dark">
             사진으로 만들기

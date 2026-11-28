@@ -11,7 +11,7 @@ export async function generateMetadata() {
     path: '/studio/photo',
     title: '내 사진 바로 누끼 스티커 — 이모티학',
     description:
-      '올린 사진 그대로 캘리그라피 한 줄을 얹어 360×360 PNG·카카오 규격 ZIP으로 바로 저장하세요. 사람 사진은 배경을 뗀 투명 스티커로, 반려동물은 원본 배경을 살린 둥근 프레임으로 마감합니다. AI 생성 없이 무료, 사진은 기기 안에서만 처리합니다.',
+      '올린 사진 그대로 캘리그라피 한 줄을 얹어 360×360 PNG·카카오 규격 ZIP으로 바로 저장하세요. 반려동물은 털 잔털을 정리한 다이컷 스티커(굵은 흰 테두리 + 얇은 회색 윤곽)로, 사람은 투명 스티커로 마감합니다. AI 생성 없이 무료, 사진은 기기 안에서만 처리합니다.',
   });
 }
 
@@ -39,8 +39,9 @@ export default async function PhotoCutoutPage({
       propIds: view.pack.propIds,
     }));
   const seasonFocus = seasonPackById(params.season)?.id ?? null;
-  // /pets 처럼 반려동물 흐름에서 오면 누끼 대신 '배경 유지(사진 프레임)'로 시작한다.
-  const initialBackdrop = params.subject === 'pet' ? 'frame' : 'cutout';
+  // 11-27 에는 누끼 품질 때문에 '배경 유지(사진 프레임)'로 시작했지만, 11-29 다이컷 누끼를 기본으로
+  // 되돌렸다(사용자: "누끼 효과만 이정도 좋아"). 원본 배경 프레임은 토글에 그대로 남아 있다.
+  const initialBackdrop = 'cutout';
 
   return (
     <div className="wrap py-6 sm:py-10">
