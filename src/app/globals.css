@@ -153,10 +153,12 @@ body {
 }
 
 /* 상단 헤더: 반투명 유리 + 아래로 흐르는 1px 그라데이션 헤어라인 */
+/*  · `-webkit-backdrop-filter` 를 손으로 쓰지 않는다. 표준 속성만 두면 lightningcss 가
+    타깃 브라우저용 접두사를 알아서 붙여 준다. 둘 다 적으면 프로덕션 압축에서 접두사만 남아
+    Chrome 계열에서 blur 가 사라진다(2026-11-29 실서버 사고). */
 .header-surface {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
 }
 .header-hairline::after {
   content: '';
@@ -193,9 +195,8 @@ body {
 
 /* 유리 카드 (헤더 칩·오버레이) */
 .glass {
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.86);
   backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
 }
 
 /* 스티커 콜라주 프레임 */
