@@ -315,6 +315,224 @@ export function applyWhiteOutline(
 }
 
 /**
+ * ── 다이컷 스티커 (2026-11-29 사용자 피드백) ─────────────────────────────
+ * 참고 이미지처럼 털이 있는 반려동물도 스티커로 깔끔하게 보이게 하는 두 단계:
+ *  1) 잔털 정리 — 알파를 모폴로지 열기(침식→팽창)로 다듬어 1~2px 짜리 잔털·돌기를 없앤다.
+ *  2) 다이컷 — 실루엣 바깥으로 **굵은 흰 테두리**를 두르고, 그 바깥에 **얇은 연회색 윤곽선**을
+ *     한 줄 더해 "인쇄해서 오린 스티커"처럼 보이게 한다.
+ * 둘 다 순수 함수라 Node 테스트에서 두께·색을 직접 확인한다.
+ */
+export interface SmoothAlphaOptions {
+  /** 잔털 정리 반경(px) — 이 폭보다 얇은 돌기는 사라진다 (기본 0 = 끔) */
+  despeckle?: number;
+  /** 경계 알파 스무딩(가우시안 시그마, px) — 계단·톱니를 부드럽게 (기본 0 = 끔) */
+  smooth?: number;
+  /** 이 알파(0~1) 미만은 지운다 — 옅은 먼지 제거 */
+  floor?: number;
+  /** 이 알파(0~1) 이상은 불투명으로 올린다 — 흐린 테두리 방지 */
+  ceil?: number;
+}
+
+export const DIE_CUT_DEFAULT = {
+  /** 흰 테두리 두께 — 캔버스 한 변 대비 (360 기준 약 7px) */
+  border: 0.019,
+  /** 바깥 연회색 윤곽 두께 — 캔버스 한 변 대비 (360 기준 약 2px) */
+  contour: 0.005,
+  /** 윤곽 색 (#C9C9CD) */
+  contourColor: [201, 201, 205] as [number, number, number],
+} as const;
+
+/** 1D 최소/최대 필터 — 모폴로지 침식·팽창의 가로/세로 패스 */
+function morph1D(
+  src: Uint8Array,
+  width: number,
+  height: number,
+  radius: number,
+  take: 'min' | 'max',
+  axis: 'x' | 'y',
+): Uint8Array {
+  const out = new Uint8Array(src.length);
+  const outer = axis === 'x' ? height : width;
+  const inner = axis === 'x' ? width : height;
+  for (let o = 0; o < outer; o++) {
+    const base = axis === 'x' ? o * width : o;
+    const step = axis === 'x' ? 1 : width;
+    for (let i = 0; i < inner; i++) {
+      let value = take === 'min' ? 255 : 0;
+      const from = Math.max(0, i - radius);
+      const to = Math.min(inner - 1, i + radius);
+      for (let k = from; k <= to; k++) {
+        const v = src[base + k * step];
+        if (take === 'min' ? v < value : v > value) value = v;
+      }
+      out[base + i * step] = value;
+    }
+  }
+  return out;
+}
+
+/** 가우시안 커널(반지름 = ceil(2σ)) — 알파 경계만 부드럽게 만든다 */
+function gaussianKernel(sigma: number): Float32Array {
+  const radius = Math.max(1, Math.ceil(sigma * 2));
+  const kernel = new Float32Array(radius * 2 + 1);
+  let sum = 0;
+  for (let i = -radius; i <= radius; i++) {
+    const v = Math.exp(-(i * i) / (2 * sigma * sigma));
+    kernel[i + radius] = v;
+    sum += v;
+  }
+  for (let i = 0; i < kernel.length; i++) kernel[i] /= sum;
+  return kernel;
+}
+
+function blur1D(src: Uint8Array, width: number, height: number, kernel: Float32Array, axis: 'x' | 'y'): Uint8Array {
+  const out = new Uint8Array(src.length);
+  const radius = (kernel.length - 1) / 2;
+  const outer = axis === 'x' ? height : width;
+  const inner = axis === 'x' ? width : height;
+  for (let o = 0; o < outer; o++) {
+    const base = axis === 'x' ? o * width : o;
+    const step = axis === 'x' ? 1 : width;
+    for (let i = 0; i < inner; i++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const index = Math.min(inner - 1, Math.max(0, i + k));
+        acc += src[base + index * step] * kernel[k + radius];
+      }
+      out[base + i * step] = Math.round(acc);
+    }
+  }
+  return out;
+}
+
+/**
+ * 스티커용 알파 다듬기 — 잔털을 정리하고 경계를 부드럽게 만든다.
+ *  · despeckle: 모폴로지 열기. 털 한 올처럼 얇은 돌기·구멍을 없애 실루엣이 매끈해진다.
+ *  · smooth: 가우시안으로 계단을 풀어 준다.
+ *  · floor/ceil: 옅은 먼지는 지우고 거의 불투명한 경계는 확실히 채운다.
+ */
+export function smoothAlphaMask(
+  alpha: Uint8Array,
+  width: number,
+  height: number,
+  options: SmoothAlphaOptions = {},
+): Uint8Array {
+  const { despeckle = 0, smooth = 0, floor = 0.08, ceil = 0.92 } = options;
+  let out = alpha;
+  if (despeckle > 0) {
+    const r = Math.max(1, Math.round(despeckle));
+    // 열기 = 침식(최소) → 팽창(최대). 가로·세로 패스로 근사한다.
+    const eroded = morph1D(morph1D(out, width, height, r, 'min', 'x'), width, height, r, 'min', 'y');
+    out = morph1D(morph1D(eroded, width, height, r, 'max', 'x'), width, height, r, 'max', 'y');
+  }
+  if (smooth > 0) {
+    const kernel = gaussianKernel(smooth);
+    out = blur1D(blur1D(out, width, height, kernel, 'x'), width, height, kernel, 'y');
+  }
+  const low = Math.max(0, floor) * 255;
+  const high = Math.max(low + 1, Math.min(1, ceil) * 255);
+  const span = high - low;
+  const snapped = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) {
+    const v = (out[i] - low) / span;
+    snapped[i] = v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * 255);
+  }
+  return snapped;
+}
+
+/**
+ * 실루엣 바깥 거리(px) — 5-7 챔퍼 거리변환을 두 번 훑어 근사한다(대각선 오차 약 1%).
+ *  · 안쪽(불투명)은 0, 바깥은 가장 가까운 불투명 픽셀까지의 거리.
+ *  · 흰 테두리·회색 윤곽 두께를 이 거리로 계산하면 모서리에서도 두께가 일정하다
+ *    (단순 팽창은 대각선에서 얇아진다).
+ */
+export function outsideDistance(solid: Uint8Array, width: number, height: number): Float32Array {
+  const total = width * height;
+  const INF = 1e9;
+  const dist = new Float32Array(total);
+  for (let i = 0; i < total; i++) dist[i] = solid[i] ? 0 : INF;
+  const orth = 5;
+  const diag = 7;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (dist[i] === 0) continue;
+      let best = dist[i];
+      if (y > 0) {
+        best = Math.min(best, dist[i - width] + orth);
+        if (x > 0) best = Math.min(best, dist[i - width - 1] + diag);
+        if (x < width - 1) best = Math.min(best, dist[i - width + 1] + diag);
+      }
+      if (x > 0) best = Math.min(best, dist[i - 1] + orth);
+      dist[i] = best;
+    }
+  }
+  for (let y = height - 1; y >= 0; y--) {
+    for (let x = width - 1; x >= 0; x--) {
+      const i = y * width + x;
+      if (dist[i] === 0) continue;
+      let best = dist[i];
+      if (y < height - 1) {
+        best = Math.min(best, dist[i + width] + orth);
+        if (x > 0) best = Math.min(best, dist[i + width - 1] + diag);
+        if (x < width - 1) best = Math.min(best, dist[i + width + 1] + diag);
+      }
+      if (x < width - 1) best = Math.min(best, dist[i + 1] + orth);
+      dist[i] = best;
+    }
+  }
+  for (let i = 0; i < total; i++) dist[i] = dist[i] / 5;
+  return dist;
+}
+
+/**
+ * 다이컷 스티커 실루엣 — 알파에서 흰 테두리 + 얇은 연회색 윤곽을 그린 RGBA 를 만든다.
+ *  · 그림 **뒤에** 깔아 쓰는 캔버스다(그림 자체는 그대로 위에 얹는다).
+ *  · border/contour 는 픽셀 단위. 캔버스 크기에 맞춰 비율로 넘기면 360·512 어디서든 같아 보인다.
+ */
+export function dieCutSilhouette(
+  data: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+  options: { border?: number; contour?: number; color?: [number, number, number]; smooth?: boolean } = {},
+): Uint8ClampedArray {
+  const border = Math.max(0, options.border ?? 0);
+  const contour = Math.max(0, options.contour ?? 0);
+  const color = options.color ?? DIE_CUT_DEFAULT.contourColor;
+  const total = width * height;
+  const out = new Uint8ClampedArray(total * 4);
+  if (total <= 0 || data.length < total * 4) return out;
+
+  const solid = new Uint8Array(total);
+  for (let i = 0; i < total; i++) if (data[i * 4 + 3] >= 128) solid[i] = 1;
+  const dist = outsideDistance(solid, width, height);
+
+  for (let i = 0; i < total; i++) {
+    const d = dist[i];
+    const whiteA = Math.min(1, Math.max(0, border - d + 0.5));
+    const grayA = Math.min(1, Math.max(0, border + contour - d + 0.5));
+    if (whiteA <= 0 && grayA <= 0) continue;
+    // 1) 연회색 윤곽을 먼저 채우고
+    const gray = grayA * 255;
+    // 2) 흰 테두리를 그 위에 합성한다(안쪽은 흰색이 덮는다)
+    const white = whiteA * 255;
+    const alpha = white + gray * (1 - whiteA);
+    if (alpha <= 0) continue;
+    const mix = (c: number) => Math.round((255 * white + color[c] * gray * (1 - whiteA)) / alpha);
+    out[i * 4] = mix(0);
+    out[i * 4 + 1] = mix(1);
+    out[i * 4 + 2] = mix(2);
+    out[i * 4 + 3] = Math.round(alpha);
+  }
+  return out;
+}
+
+/** 다이컷 두께(px) — 캔버스 한 변에 비례 */
+export function dieCutThickness(size: number, ratio = DIE_CUT_DEFAULT.border): number {
+  return Math.max(2, Math.round(size * ratio));
+}
+
+/**
  * 알파 채널만 남은 마스크로 흰 실루엣 캔버스를 그릴 때 쓰는 도우미.
  * (외곽선을 그림 뒤에 깔면 캐릭터 가장자리가 흰 테두리로 감싸진다)
  */

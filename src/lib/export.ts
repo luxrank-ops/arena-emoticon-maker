@@ -3,7 +3,7 @@
 import type { StickerSpec } from '@/lib/types';
 import { renderSticker } from '@/lib/art/sticker';
 import { KAKAO_RULES, KAKAO_ANIMATED_RULES, validateKakaoFiles, type PackValidation } from '@/lib/packager';
-import { applyMask, applyWhiteOutline, computeAlphaMask, outlineSilhouette } from '@/lib/studio/matte';
+import { applyMask, applyWhiteOutline, computeAlphaMask, DIE_CUT_DEFAULT, dieCutSilhouette, outlineSilhouette, smoothAlphaMask } from '@/lib/studio/matte';
 import { aiSubjectAlpha, type AiMatteModel } from '@/lib/studio/ai-matte';
 import { applyAlphaToPixels, planMatteEngine, type MatteReason } from '@/lib/studio/ai-matte-core';
 import { assembleApng } from '@/lib/studio/apng';
@@ -84,9 +84,15 @@ export interface ExportOptions {
   seasonProp?: SeasonPropPlacement | null;
   /**
    * 사진 프레임 모드 — 지정하면 누끼·흰 실루엣 외곽선을 쓰지 않고
-   * 사진 배경을 살린 채 흰 보더의 둥근 판으로 그린다(반려동물 기본).
+   * 사진 배경을 살린 채 흰 보더의 둥근 판으로 그린다.
    */
   photoFrame?: PhotoFrameOptions;
+  /**
+   * 다이컷 스티커 — 털 잔털을 정리한 뒤 굵은 흰 테두리 + 얇은 연회색 윤곽을 두른다.
+   *  · 기본(auto)은 실사 사진 컷(photo-sticker)에 자동 적용 — 반려동물 털도 오린 스티커처럼 깔끔하게.
+   *  · false 로 끄면 옛 단순 흰 외곽선(outline)이 된다.
+   */
+  dieCut?: boolean;
 }
 
 function svgUrl(svg: string) {
@@ -328,6 +334,24 @@ export async function renderFrameCanvas(spec: StickerSpec, opts: ExportOptions =
 
   // 2) 흰색 외곽선 → 그림 뒤에 깔기 (사진 프레임 모드는 프레임 자체가 보더라 외곽선을 끈다)
   const outline = opts.photoFrame ? 0 : Math.max(0, Math.round(opts.outline ?? 0));
+  // 다이컷 스티커 — 실사 사진 컷이면 기본으로 켠다(털 잔털 정리 + 흰 테두리 + 얇은 회색 윤곽).
+  const dieCut = !opts.photoFrame && outline > 0 && (opts.dieCut ?? spec.tone === 'photo-sticker');
+  if (dieCut) {
+    // 털 끝의 1~2px 잔털·툭 튀는 돌기를 지우고 경계를 부드럽게 → 오린 스티커 같은 실루엣
+    const image = fctx.getImageData(0, 0, size, size);
+    const total = size * size;
+    const alpha = new Uint8Array(total);
+    for (let i = 0; i < total; i++) alpha[i] = image.data[i * 4 + 3];
+    const despeckle = Math.max(1, Math.round(size / 400));
+    const smoothed = smoothAlphaMask(alpha, size, size, {
+      despeckle,
+      smooth: Math.max(0.6, size / 520),
+    });
+    for (let i = 0; i < total; i++) {
+      if (smoothed[i] < image.data[i * 4 + 3]) image.data[i * 4 + 3] = smoothed[i];
+    }
+    fctx.putImageData(image, 0, 0);
+  }
   // 2-1) 시즌 소품 자동 맞춤: 누끼 결과의 알파에서 피사체 비율(정수리·머리 너비)을 잰다.
   //      머리 소품이 위쪽에서 잘릴 상황이면 사진을 살짝 줄여(아래변 고정) 자리를 만든다.
   const seasonProp = opts.seasonProp ?? null;
@@ -360,7 +384,14 @@ export async function renderFrameCanvas(spec: StickerSpec, opts: ExportOptions =
 
   if (outline > 0) {
     const image = fctx.getImageData(0, 0, size, size);
-    const silhouette = outlineSilhouette(image.data, size, size, outline);
+    // 다이컷: 굵은 흰 테두리(캔버스 1.9%) + 바깥 얇은 연회색 윤곽(0.5%) — 두게가 크기에 비례한다.
+    const silhouette = dieCut
+      ? dieCutSilhouette(image.data, size, size, {
+          // 외곽선 슬라이더 값은 360 기준 px 이므로 캔버스 크기에 맞춰 늘린다.
+          border: Math.max(2, Math.round(outline * (size / KAKAO_RULES.size))),
+          contour: Math.max(1, Math.round(size * DIE_CUT_DEFAULT.contour)),
+        })
+      : outlineSilhouette(image.data, size, size, outline);
     const ring = canvasOf(size);
     ring.getContext('2d')!.putImageData(new ImageData(silhouette, size, size), 0, 0);
     paintFigure(ring);

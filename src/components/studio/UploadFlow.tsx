@@ -481,8 +481,8 @@ export function UploadFlow({
     <>
       {stepHeader}
       <div key="format" className={clsx('mx-auto max-w-3xl space-y-4', motionClass)}>
-        {/* AI 생성 없이 바로 누끼 — 사진을 올린 뒤 기다릴 필요 없이 즉시 PNG 로 나간다.
-            반려동물 모드에서는 누끼 대신 원본 배경을 살린 둥근 프레임이 기본이다. */}
+        {/* AI 생성 없이 바로 다이컷 누끼 — 사진을 올린 뒤 기다릴 필요 없이 즉시 PNG 로 나간다.
+            반려동물도 털 잔털을 다듬어 다이컷 스티커로 마감한다(2026-11-29). */}
         <Link
           href={lp(subjectKind === 'pet' ? '/studio/photo?subject=pet' : '/studio/photo')}
           className="flex items-center gap-3 rounded-2xl border-2 border-primary/30 bg-primary/5 p-3 text-left transition hover:border-primary hover:bg-primary/10"
@@ -492,7 +492,7 @@ export function UploadFlow({
             <span className="block text-sm font-black text-primary-dark">{t('사진 그대로 바로 만들기 (무료)', 'Use my photo as-is (free)')}</span>
             <span className="mt-0.5 block text-[11px] font-semibold leading-relaxed text-sub">
               {subjectKind === 'pet'
-                ? t('AI 없이 사진 배경 그대로, 둥근 프레임에 한 줄만 얹어요', 'No AI: keep the photo, add one line in a rounded frame')
+                ? t('AI 없이 배경을 떼고 흰 테두리 다이컷 스티커로, 한 줄만 얹어요', 'No AI: die-cut sticker with a white border, one line added')
                 : t('AI 없이 배경만 떼고 한 줄만 얹어 바로 저장해요', 'No AI: background removed, one line added, saved instantly')}
             </span>
           </span>
