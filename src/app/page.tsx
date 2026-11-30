@@ -9,7 +9,9 @@ import { PRICE_TIERS } from '@/lib/pricing';
 import { SeasonTeaser } from '@/components/season/SeasonTeaser';
 import { seasonQueryString, seasonTeaserViews, seasonTimeContext } from '@/lib/season';
 import { pageMetadata } from '@/lib/seo';
-import { HERO_PHOTO_CUTS, STYLE_TILES } from '@/lib/photo-samples';
+import { PHOTO_SAMPLES, STYLE_TILES } from '@/lib/photo-samples';
+import { RealPhotoPack } from '@/components/samples/RealPhotoPack';
+import { PhotoSampleStrip } from '@/components/samples/PhotoSampleStrip';
 
 // 홈 스타일 스트립 — '실사 짤'과 그림이 거의 같은 '실사 포토' 타일은 빼고 4개만 보여 준다.
 // (무료 7가지 전체는 /studio/upload 의 스타일 단계에서 고른다. 유료 11종은 과거 Pro 구매자 전용)
@@ -81,11 +83,11 @@ export default async function LandingPage({
       icon: Sparkles,
       tile: 'from-[#6E29F5] via-[#A855F7] to-[#FF4D8D]',
       glow: 'shadow-[0_10px_22px_-12px_rgba(168,85,247,0.85)]',
-      title: 'AI 캐릭터 이모티콘',
-      desc: '내 얼굴로 12컷 표정 팩',
-      cta: aiEnabled ? (trial ? '4컷 무료로 미리보기' : 'AI로 만들기') : 'AI 스튜디오 (준비 중)',
-      href: aiEnabled ? '/studio/upload' : '/quotes',
-      badge: 'AI',
+      title: '실사진 이모티콘 12컷',
+      desc: '내 사진·우리 애 사진 그대로',
+      cta: aiEnabled ? (trial ? '4컷 무료로 미리보기' : '내 사진으로 만들기') : 'AI 스튜디오 (준비 중)',
+      href: aiEnabled ? '/studio/upload' : '/studio/photo',
+      badge: '12컷',
       badgeClass: 'border-primary/20 bg-primary/[0.07] text-primary-dark',
     },
     {
@@ -112,6 +114,14 @@ export default async function LandingPage({
     },
   ];
 
+  // 첫 화면 주 CTA — AI 스튜디오가 잠겨 있어도 사진 그대로 만드는 무료 경로가 막다른 길이 되지 않게 한다.
+  const primaryHref = aiEnabled ? '/studio/upload' : '/studio/photo';
+  const primaryLabel = aiEnabled
+    ? trial
+      ? '내 사진으로 무료 4컷 만들기'
+      : '내 사진으로 12컷 만들기'
+    : '내 사진 그대로 스티커 만들기';
+
   const moreLinkClass =
     'rounded-full border border-line/80 bg-white/70 px-2.5 py-1 text-[10.5px] font-bold text-sub transition hover:border-primary/35 hover:bg-white hover:text-primary-dark';
 
@@ -123,30 +133,31 @@ export default async function LandingPage({
         <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 -z-10" />
 
         <div className="wrap relative pb-9 pt-7 sm:pb-12 sm:pt-11">
-          <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_370px] lg:gap-4">
+          <div className="grid items-center gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,468px)] lg:gap-9">
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/70 py-1.5 pl-2 pr-3.5 text-[11px] font-bold text-primary-dark shadow-[0_8px_20px_-16px_rgba(53,25,120,0.6)] backdrop-blur">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/80 py-1.5 pl-2 pr-3.5 text-[11px] font-black text-primary-dark shadow-[0_8px_20px_-16px_rgba(53,25,120,0.6)] backdrop-blur">
                 <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full brand-gradient text-[9px] text-white">
                   ✦
                 </span>
-                {trial ? '사진 1장 → 4컷은 무료, 마음에 들면 12컷' : '사람과 반려동물 사진 한 장으로 시작해요'}
+                캐릭터 그림 NO · 내 실제 사진 그대로
               </span>
 
               <h1
                 id="start-title"
-                className="mt-4 break-keep text-[1.95rem] font-extrabold leading-[1.18] tracking-[-0.04em] text-ink sm:text-[2.65rem] lg:text-[3.05rem]"
+                className="mt-4 break-keep text-[2rem] font-extrabold leading-[1.16] tracking-[-0.04em] text-ink sm:text-[2.7rem] lg:text-[3.05rem]"
               >
-                내 사진으로 만드는
+                내 실제 사진 그대로
                 <br />
-                <span className="text-gradient">나만의 이모티콘</span>
+                <span className="text-gradient">12컷 이모티콘</span>
               </h1>
 
               <p className="mt-3 max-w-xl break-keep text-[13.5px] leading-relaxed text-sub sm:text-[15px]">
-                무엇을 만들지 고르면 다음 화면에서 사진을 올려요. 사진이 없어도 대사·프리셋만으로 만들 수 있어요.
+                그림으로 바꾸지 않아요. <b className="font-extrabold text-ink">사진 한 장</b>을 배경만 오려 12컷 짤로
+                만들어요. 무료 4컷 먼저, 마음에 들면 그 팩만 1회 결제 — 구독 없어요.
               </p>
 
               <div className="mt-4 flex flex-wrap gap-1.5">
-                {['사진 1장', '4컷 무료', '실사 기본'].map((item) => (
+                {['사진 1장 → 12컷', '무료 4컷 먼저', '1회 결제 · 구독 없음'].map((item) => (
                   <span
                     key={item}
                     className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-white/65 px-2.5 py-1 text-[10.5px] font-bold text-sub backdrop-blur"
@@ -157,47 +168,22 @@ export default async function LandingPage({
                 ))}
               </div>
 
-              {/* 모바일 첫 화면 — 실사 사진 스티커 3장을 바로 보여 준다(실사가 앱의 지향점). */}
-              <div className="mt-5 flex max-w-md items-stretch gap-2 lg:hidden">
-                {HERO_PHOTO_CUTS.map((cut, i) => (
-                  <div
-                    key={cut.src}
-                    className={`sticker-frame flex-1 p-1.5 ${['-rotate-2', 'rotate-1', '-rotate-1'][i]}`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={cut.src}
-                      alt={`${cut.label.ko} 실사 스티커 예시`}
-                      width={512}
-                      height={512}
-                      className="aspect-square w-full object-contain"
-                    />
-                    <p className="pb-0.5 pt-1 text-center text-[9.5px] font-black text-sub">{cut.label.ko}</p>
-                  </div>
-                ))}
+              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Link href={primaryHref} className="btn-primary !px-5 !py-3.5 text-[13.5px] sm:text-sm">
+                  {primaryLabel}
+                  <span aria-hidden="true">→</span>
+                </Link>
+                <Link href="/studio/photo" className="text-[12px] font-black text-primary-dark underline underline-offset-4">
+                  사진 그대로 바로 스티커 (무료)
+                </Link>
               </div>
-              <p className="mt-1.5 text-[9.5px] font-bold text-sub/80 lg:hidden">예시 이미지 · 내 사진으로 똑같이 만듭니다</p>
+
+              <p className="mt-2.5 text-[10.5px] leading-relaxed text-sub/90">
+                원본 사진은 서버에 저장하지 않아요 · 생성 결과는 사진과 다를 수 있어요
+              </p>
             </div>
 
-            {/* 데스크톱 전용 스티커 콜라주 — 실사 사진 스티커를 겹쳐 보여 준다. */}
-            <div aria-hidden="true" className="relative hidden h-[320px] w-[370px] lg:block">
-              <div className="sticker-frame absolute left-[86px] top-6 w-[186px] -rotate-[5deg] p-2.5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={HERO_PHOTO_CUTS[1].src} alt="" width={512} height={512} className="aspect-square w-full rounded-[1.15rem] object-contain" />
-              </div>
-              <div className="sticker-frame absolute right-0 top-0 w-[124px] rotate-[7deg] p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={HERO_PHOTO_CUTS[0].src} alt="" width={512} height={512} className="aspect-square w-full rounded-[0.95rem] object-contain" />
-              </div>
-              <div className="sticker-frame absolute bottom-1 left-0 w-[116px] -rotate-[10deg] p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={HERO_PHOTO_CUTS[2].src} alt="" width={512} height={512} className="aspect-square w-full rounded-[0.95rem] object-contain" />
-              </div>
-              <span className="absolute bottom-12 right-0 inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-[11px] font-black text-primary-dark shadow-card backdrop-blur">
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-mint" />
-                사진 그대로 → 12컷
-              </span>
-            </div>
+            <RealPhotoPack locale={locale} priority className="lg:mx-0" />
           </div>
 
           <div className="mt-6 grid grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3 lg:grid-cols-4">
@@ -243,8 +229,46 @@ export default async function LandingPage({
             <Link href="/brief" className={moreLinkClass}>오늘의 브리핑</Link>
             <Link href="/pricing" className={moreLinkClass}>요금제</Link>
           </div>
+        </div>
+      </section>
 
-          <p className="mt-3 text-[10.5px] leading-relaxed text-sub/90">원본 사진은 서버에 저장하지 않아요 · 생성 결과는 사진과 다를 수 있어요</p>
+      {/* ── 실사진 이모티콘 소개 — 왜 '캐릭터 그림'이 아닌지 ───────── */}
+      <section className="relative border-y border-line/70 bg-white/70 py-9 sm:py-12" aria-labelledby="realphoto-title">
+        <div className="wrap grid items-center gap-7 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-10">
+          <div>
+            <p className="eyebrow">REAL PHOTO · NOT A CARTOON</p>
+            <h2 id="realphoto-title" className="h2 mt-2">
+              캐릭터로 그리지 않아요.
+              <br />
+              사진 그대로 오려서 12컷.
+            </h2>
+            <p className="mt-3 max-w-xl break-keep text-sm leading-relaxed text-sub">
+              AI가 얼굴을 새로 그리는 게 아니라, 올린 사진에서 <b className="font-extrabold text-ink">배경만 따고 흰 테두리</b>를
+              붙여 단톡방에 바로 보낼 수 있는 짤로 만들어요. 얼굴·표정·옷·머리까지 사진 그대로예요.
+            </p>
+            <ul className="mt-5 grid gap-2.5 sm:grid-cols-3">
+              {[
+                ['사진 1장', '정면 사진 한 장이면 충분해요. 커플·친구 팩만 두 장.'],
+                ['얼굴 그대로', '캐릭터로 다시 그리지 않고 사진만 오려요. 반려동물은 털 끝을 살린 다이컷.'],
+                ['무료 4컷 먼저', '4컷 확인 후 그 팩 하나만 1회 결제. 구독·자동 결제 없음.'],
+              ].map(([title, text]) => (
+                <li key={title} className="rounded-[1.15rem] border border-line/80 bg-white p-3.5 shadow-card">
+                  <p className="text-[12.5px] font-extrabold text-ink">{title}</p>
+                  <p className="mt-1.5 break-keep text-[11px] leading-relaxed text-sub">{text}</p>
+                </li>
+              ))}
+            </ul>
+            <Link href={primaryHref} className="btn-primary mt-5 !px-5 !py-3.5 text-[13.5px]">
+              내 사진으로 12컷 만들기
+              <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+          <PhotoSampleStrip
+            group={PHOTO_SAMPLES.pet}
+            locale={locale}
+            title="반려동물도 같은 방식 · 원본 사진 → 다이컷 스티커"
+            note="반려동물은 털 잔털을 정리해 굵은 흰 테두리를 붙인 다이컷 스티커로 오려요. 사람·커플·팀도 사진 그대로예요. 예시 이미지입니다."
+          />
         </div>
       </section>
 

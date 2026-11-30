@@ -109,6 +109,37 @@ export const PHOTO_SAMPLES: Record<'pet' | 'couple' | 'team', PhotoSampleGroup> 
   },
 };
 
+/**
+ * '내 팩' 실제 결과물 — 앱을 만든 사람(대표)이 **자기 셀카 한 장**으로 만든 12컷 실사 스티커.
+ *  · 2026-12-01 사용자 허락: "내 팩에 있는 결과물을 사용해도 좋아" → 첫 화면·공유카드의 대표 비주얼로 쓴다.
+ *  · 캐릭터로 다시 그린 그림이 아니라, 사진에서 배경만 따고 흰 외곽선을 붙인 컷이다
+ *    (대사는 그림에 굽지 않고 앱의 캘리그라피 레이어가 얹는다).
+ *  · 원본은 /samples/original-portrait.webp — '내 사진 1장 → 12컷' 비포/애프터에 쓴다.
+ */
+export const OWNER_PACK: {
+  source: { src: string; alt: { ko: string; en: string } };
+  cuts: PhotoSampleCut[];
+} = {
+  source: {
+    src: '/samples/original-portrait.webp',
+    alt: { ko: '내 사진 1장(원본 셀카) 예시', en: 'One original photo (sample selfie)' },
+  },
+  cuts: [
+    { src: '/samples/quote-photo/joy.webp', line: { ko: '고마워!', en: 'Thank you!' }, alt: { ko: '고마워! 실사진 이모티콘 예시', en: 'Thank you real-photo sticker sample' }, emotion: 'joy' },
+    { src: '/samples/quote-photo/laugh.webp', line: { ko: 'ㅋㅋㅋㅋ', en: 'LOL' }, alt: { ko: 'ㅋㅋㅋㅋ 실사진 이모티콘 예시', en: 'LOL real-photo sticker sample' }, emotion: 'laugh' },
+    { src: '/samples/quote-photo/love.webp', line: { ko: '심쿵', en: 'Heart eyes' }, alt: { ko: '심쿵 실사진 이모티콘 예시', en: 'Heart eyes real-photo sticker sample' }, emotion: 'love' },
+    { src: '/samples/quote-photo/king.webp', line: { ko: '킹받네', en: 'Seriously?!' }, alt: { ko: '킹받네 실사진 이모티콘 예시', en: 'Seriously real-photo sticker sample' }, emotion: 'king' },
+    { src: '/samples/quote-photo/surprised.webp', line: { ko: '헉!', en: 'Whoa!' }, alt: { ko: '헉! 실사진 이모티콘 예시', en: 'Whoa real-photo sticker sample' }, emotion: 'surprised' },
+    { src: '/samples/quote-photo/angry.webp', line: { ko: '화났어', en: 'Angry' }, alt: { ko: '화났어 실사진 이모티콘 예시', en: 'Angry real-photo sticker sample' }, emotion: 'angry' },
+    { src: '/samples/quote-photo/sulk.webp', line: { ko: '삐졌어', en: 'Sulking' }, alt: { ko: '삐졌어 실사진 이모티콘 예시', en: 'Sulking real-photo sticker sample' }, emotion: 'sulk' },
+    { src: '/samples/quote-photo/sad.webp', line: { ko: '슬프다…', en: 'So sad' }, alt: { ko: '슬프다 실사진 이모티콘 예시', en: 'So sad real-photo sticker sample' }, emotion: 'sad' },
+    { src: '/samples/quote-photo/cry.webp', line: { ko: '엉엉', en: 'Waaah' }, alt: { ko: '엉엉 실사진 이모티콘 예시', en: 'Waaah real-photo sticker sample' }, emotion: 'cry' },
+    { src: '/samples/quote-photo/smug.webp', line: { ko: '봐라', en: 'Told you' }, alt: { ko: '봐라 실사진 이모티콘 예시', en: 'Told you real-photo sticker sample' }, emotion: 'smug' },
+    { src: '/samples/quote-photo/tired.webp', line: { ko: '퇴근!', en: 'Clock out!' }, alt: { ko: '퇴근! 실사진 이모티콘 예시', en: 'Clock out real-photo sticker sample' }, emotion: 'tired' },
+    { src: '/samples/quote-photo/blank.webp', line: { ko: '멍…', en: 'Blank' }, alt: { ko: '멍 실사진 이모티콘 예시', en: 'Blank real-photo sticker sample' }, emotion: 'blank' },
+  ],
+};
+
 /** 홈·영문 랜딩 히어로 콜라주 — 실사 컷 3장(반려동물·커플·팀)을 겹쳐 보여 준다. */
 export const HERO_PHOTO_CUTS = [
   { src: '/samples/photo/pet-dog-sit.webp', label: { ko: '반려동물', en: 'Pets' } },

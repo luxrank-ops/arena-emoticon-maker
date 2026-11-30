@@ -12,19 +12,20 @@ import { tr } from '@/lib/i18n/locale';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
-  const title = tr(locale, '이모티학 · 내 얼굴로 만드는 이모티콘', 'EmotiHak · Turn your photo into AI stickers');
+  // 첫 방문자가 '캐릭터 그림 앱'이 아니라 '내 실사진 이모티콘 앱'임을 검색·공유 문구에서 바로 알 수 있게 한다(2026-12-01 사용자 지시).
+  const title = tr(locale, '이모티학 · 내 실제 사진 그대로 12컷 이모티콘', 'EmotiHak · Your real photo, a 12-cut sticker pack');
   const description = tr(
     locale,
-    '사진 한 장으로 나만의 이모티콘을 만들고, 다양한 표정을 골라 편집하고 저장해 보세요.',
-    'Turn one photo into a personal sticker pack, choose expressions, edit every line, and download your favorites.',
+    '캐릭터 그림이 아니라 내 사진 그대로 12컷 이모티콘. 얼굴·반려동물 사진 한 장을 배경만 오려 단톡방 짤로 만들어요. 무료 4컷으로 먼저 확인하고 그 팩 하나만 1회 결제 — 구독 없음.',
+    'No cartoon characters: your real photo, cut out into a 12-cut sticker pack. Check 4 cuts free, then pay once for that pack — no subscription.',
   );
   return {
   metadataBase: new URL('https://emotihak.com'),
   title,
   description,
   keywords: locale === 'en'
-    ? ['AI sticker maker', 'photo stickers', 'personal emoticons', 'custom reaction stickers', 'EmotiHak']
-    : ['이모티콘 만들기', '내 얼굴 이모티콘', 'AI 이모티콘', '실사 표정 스티커', '카카오 이모티콘'],
+    ? ['real photo sticker maker', 'photo stickers', 'personal emoticons', 'custom reaction stickers', 'EmotiHak']
+    : ['실사진 이모티콘', '내 사진 이모티콘', '사진 그대로 이모티콘', '캐릭터 그림 없는 이모티콘', '얼굴 사진 이모티콘', '반려동물 이모티콘', '이모티콘 만들기', '카카오 이모티콘'],
   openGraph: {
     title,
     description,
@@ -39,8 +40,8 @@ export async function generateMetadata(): Promise<Metadata> {
         height: 630,
         alt: tr(
           locale,
-          '이모티학 — 내 사진으로 30초 만에 카카오톡 스티커 만들기',
-          'EmotiHak — Turn your photo into KakaoTalk stickers in 30 seconds',
+          '이모티학 — 내 실제 사진 그대로 12컷 이모티콘 (캐릭터 그림 아님)',
+          'EmotiHak — your real photo, 12 sticker cuts (not a cartoon)',
         ),
       },
     ],

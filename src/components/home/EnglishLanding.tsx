@@ -48,10 +48,11 @@ export function EnglishLanding({ aiEnabled = true }: { aiEnabled?: boolean }) {
         <div className="pointer-events-none absolute inset-0 dot-grid opacity-40" />
         <div className="wrap relative grid items-center gap-9 py-12 md:grid-cols-[1fr_0.85fr] md:gap-16 md:py-20">
           <div>
-            <span className="chip !border-ink !bg-lemon !text-ink">ONE PHOTO · REAL-PHOTO STICKERS · PEOPLE & PETS</span>
+            <span className="chip !border-ink !bg-lemon !text-ink">REAL PHOTO · NOT A CARTOON · 12-CUT PACK</span>
             <h1 className="h1 mt-5">One photo.<br /><span className="font-hand text-coralink">A whole pack of you.</span></h1>
             <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-sub sm:text-lg">
-              Turn a favorite photo into expressive stickers with natural English captions. Pick a style, choose your reactions, and make every line your own.
+              We don’t redraw you as a cartoon character: your actual photo is cut out and turned into a 12-cut pack with captions you write.
+              Preview 4 cuts free, then pay once for that pack — no subscription.
             </p>
             <div className="mt-7 grid gap-3 sm:flex sm:flex-wrap">
               {aiEnabled ? (
