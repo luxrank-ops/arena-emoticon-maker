@@ -31,6 +31,13 @@ interface Props {
   copy: ChannelLandingCopy;
 }
 
+/** 같은 골격을 쓰는 채널 랜딩 — 서로를 링크해 /couple · /team · /pets 가 고아 페이지가 되지 않게 한다. */
+const CHANNEL_LINKS = [
+  { campaign: 'couple', href: '/couple', ko: '커플 2인 케미 12컷', en: 'Couple 12 cuts' },
+  { campaign: 'team', href: '/team', ko: '팀 단톡방 12컷', en: 'Team chat 12 cuts' },
+  { campaign: 'pets', href: '/pets', ko: '반려동물 집사 밈 12컷', en: 'Pet butler 12 cuts' },
+];
+
 /**
  * 채널 랜딩 공용 골격 — /pets · /couple · /team
  *  · 유입 채널(반려·커플·직장)마다 문구만 바꿔 같은 전환 구조(히어로 → 3혜택 → 3단계 → FAQ → CTA)를 쓴다.
@@ -111,6 +118,14 @@ export function ChannelLanding({ locale, copy }: Props) {
               {tr(locale, '만들기에서 고르기', 'Choose in Create')}
             </Link>
           </span>
+        </p>
+        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-sub">
+          <span>{tr(locale, '다른 채널 팩', 'Other packs')}</span>
+          {CHANNEL_LINKS.filter((item) => item.campaign !== copy.campaign).map((item) => (
+            <Link key={item.href} href={localizedPath(locale, item.href)} className="font-bold text-coralink underline">
+              {tr(locale, item.ko, item.en)}
+            </Link>
+          ))}
         </p>
       </div>
     </section>

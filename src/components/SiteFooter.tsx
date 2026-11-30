@@ -10,6 +10,9 @@ export async function SiteFooter() {
   const links = [
     { href: '/waitlist', ko: '사전예약', en: 'Pre-register' },
     { href: '/invite', ko: '친구 초대', en: 'Invite' },
+    // 채널 랜딩 — 사이트 어느 페이지에서든 닿게 두어 /team · /couple 이 고아 페이지가 되지 않게 한다.
+    { href: '/couple', ko: '커플 이모티콘', en: 'Couple packs' },
+    { href: '/team', ko: '팀 단톡 이모티콘', en: 'Team chat packs' },
     { href: '/privacy', ko: '개인정보처리방침', en: 'Privacy' },
     { href: '/terms', ko: '이용약관', en: 'Terms' },
     { href: '/refund', ko: '환불 정책', en: 'Refunds' },

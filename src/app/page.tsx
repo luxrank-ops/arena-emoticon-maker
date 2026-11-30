@@ -329,6 +329,17 @@ export default async function LandingPage({
               </div>
             </Link>
           </div>
+          {/* 채널 랜딩(/couple · /team) — 이 두 팩의 상세 안내로 이어지게 해 고아 페이지가 되지 않게 한다. */}
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-black">
+            <Link href="/couple" className="inline-flex items-center gap-1 text-primary-dark hover:underline">
+              커플 이모티콘 12컷 안내
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <Link href="/team" className="inline-flex items-center gap-1 text-primary-dark hover:underline">
+              팀 단톡방 이모티콘 12컷 안내
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </section>
 

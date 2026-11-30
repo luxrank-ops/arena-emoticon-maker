@@ -82,6 +82,10 @@ export interface PriceTier {
   id: 'single' | 'theme' | 'creator';
   name: string;
   priceLabel: string;
+  /**
+   * 가격 뒤에 붙는 단위 라벨. 선행 슬래시('/팩'·'/월')를 쓰지 않는다 —
+   * Googlebot 이 본문 문자열 "/팩"을 상대 경로 URL 로 읽어 https://emotihak.com/팩 을 크롤·404 로 잡았다(2026-11-30 서치콘솔).
+   */
   unit: string;
   tagline: string;
   points: string[];
@@ -93,7 +97,7 @@ export const PRICE_TIERS: PriceTier[] = [
     id: 'single',
     name: '단건 팩 완성권',
     priceLabel: '5,900원',
-    unit: '/팩',
+    unit: '팩당',
     tagline: '4컷을 먼저 본 뒤, 마음에 드는 팩 하나만 잠금 해제해 12컷 완성',
     points: [
       '12컷 잠금 해제 (2인 케미 7,900원 · 반려동물 6,900원)',
@@ -107,7 +111,7 @@ export const PRICE_TIERS: PriceTier[] = [
     id: 'theme',
     name: '시즌·테마 크레딧 팩',
     priceLabel: '9,900 ~ 22,000원',
-    unit: '/팩',
+    unit: '팩당',
     tagline: '여러 팩을 만들 때 쓰는 무기한 크레딧',
     points: [
       '30 · 48 · 80크레딧 (1컷 = 1크레딧)',
@@ -120,7 +124,7 @@ export const PRICE_TIERS: PriceTier[] = [
     id: 'creator',
     name: 'Creator Pro',
     priceLabel: '19,900원',
-    unit: '/월',
+    unit: '월 이용권',
     tagline: '작가·마케터를 위한 상업 라이선스',
     points: [
       '월 80크레딧 · 24컷 모션 3개 + 8컷',

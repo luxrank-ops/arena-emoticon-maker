@@ -53,7 +53,7 @@ export default async function BillingPage() {
                 ? '관리자 계정 · 크레딧 차감 없음 · 모든 스타일 사용 가능'
                 : PLANS[effectivePlan(user)].price === 0
                   ? '매월 12크레딧 자동 지급'
-                  : `${won(PLANS[effectivePlan(user)].price)}원 /월 · ${PLANS[effectivePlan(user)].credits}크레딧`}
+                  : `매월 ${won(PLANS[effectivePlan(user)].price)}원 · ${PLANS[effectivePlan(user)].credits}크레딧`}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {!isFullAccess(user) && <Link href="/pricing" className="btn-ghost !py-2 text-xs">크레딧 충전</Link>}
