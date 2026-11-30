@@ -11,14 +11,14 @@ export async function generateMetadata() {
     path: '/studio/photo',
     title: '내 사진 바로 누끼 스티커 — 이모티학',
     description:
-      '올린 사진 그대로 배경만 떼고 캘리그라피 한 줄을 얹어 360×360 투명 PNG·카카오 규격 ZIP으로 바로 저장하세요. AI 생성 없이 무료, 사진은 기기 안에서만 처리합니다.',
+      '올린 사진 그대로 캘리그라피 한 줄을 얹어 360×360 PNG·카카오 규격 ZIP으로 바로 저장하세요. 반려동물은 털 잔털을 정리한 다이컷 스티커(굵은 흰 테두리 + 얇은 회색 윤곽)로, 사람은 투명 스티커로 마감합니다. AI 생성 없이 무료, 사진은 기기 안에서만 처리합니다.',
   });
 }
 
 export default async function PhotoCutoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ season?: string; preview?: string; at?: string }>;
+  searchParams: Promise<{ season?: string; preview?: string; at?: string; subject?: string }>;
 }) {
   const [params, locale] = await Promise.all([searchParams, getLocale()]);
 
@@ -39,10 +39,13 @@ export default async function PhotoCutoutPage({
       propIds: view.pack.propIds,
     }));
   const seasonFocus = seasonPackById(params.season)?.id ?? null;
+  // 11-27 에는 누끼 품질 때문에 '배경 유지(사진 프레임)'로 시작했지만, 11-29 다이컷 누끼를 기본으로
+  // 되돌렸다(사용자: "누끼 효과만 이정도 좋아"). 원본 배경 프레임은 토글에 그대로 남아 있다.
+  const initialBackdrop = 'cutout';
 
   return (
     <div className="wrap py-6 sm:py-10">
-      <PhotoCutoutStudio locale={locale} seasonGroups={seasonGroups} seasonFocus={seasonFocus} />
+      <PhotoCutoutStudio locale={locale} seasonGroups={seasonGroups} seasonFocus={seasonFocus} initialBackdrop={initialBackdrop} />
     </div>
   );
 }

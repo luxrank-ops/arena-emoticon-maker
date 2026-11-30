@@ -29,7 +29,7 @@ const packId = 'pack_browser_review';
 const userId = 'guest_browser_fixed_pack';
 const png = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360"><rect x="36" y="36" width="288" height="288" rx="110" fill="#eadcff" stroke="#6e29f5" stroke-width="8"/><circle cx="135" cy="153" r="12" fill="#17102b"/><circle cx="225" cy="153" r="12" fill="#17102b"/><path d="M130 213q50 50 100 0" fill="none" stroke="#17102b" stroke-width="9" stroke-linecap="round"/><text x="180" y="94" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#521fcc">LOCAL UI TEST</text></svg>')).png().toBuffer();
 const idFor = (index) => `img_${index.toString(16).padStart(32, '0')}`;
-const initialPack = { id: packId, userId, sheetId: 'sheet_browser_review', title: '심사용 테스트 12컷', tone: '2d-cute', subjectKind: 'person', size: 12, renderer: 'ai', textMode: 'baked', status: 'GENERATING', creditsSpent: 0, createdAt: now, characterReferenceImageId: idFor(99), preview: { cuts: 12, watermark: '이모티학으로 내 얼굴 짤 만들기', model: 'flash' }, frames: Array.from({ length: 12 }, (_, index) => ({ id: `frame_browser_${index}`, packId, index, templateId: 'test', label: `테스트 ${index + 1}`, emotion: 'joy', intensity: 60, line: '안녕하세요', prop: 'none', background: 'transparent', seed: index, readyAt: 0, usageCount: 0, ...(index < 11 ? { imageId: idFor(index) } : {}) })) };
+const initialPack = { id: packId, userId, sheetId: 'sheet_browser_review', title: '심사용 테스트 12컷', tone: '2d-cute', subjectKind: 'person', size: 12, renderer: 'ai', textMode: 'baked', status: 'GENERATING', creditsSpent: 0, createdAt: now, characterReferenceImageId: idFor(99), preview: { cuts: 12, sampleCuts: 4, watermark: '이모티학으로 내 얼굴 짤 만들기', model: 'flash' }, frames: Array.from({ length: 12 }, (_, index) => ({ id: `frame_browser_${index}`, packId, index, templateId: 'test', label: `테스트 ${index + 1}`, emotion: 'joy', intensity: 60, line: '안녕하세요', prop: 'none', background: 'transparent', seed: index, readyAt: 0, usageCount: 0, ...(index < 3 ? { imageId: idFor(index) } : {}) })) };
 const fixture = Object.fromEntries(['users','accounts','sessions','adminLoginAttempts','consistencyPreparations','faces','sheets','packs','sharedLinks','credits','quotePurchases','orders','contentReports','deletionJobs','playUsage','trialUsage','referrals','waitlist','playPurchases','briefs','events'].map((key) => [key, []]));
 Object.assign(fixture, { version: 1, users: [{ id: userId, name: '로컬 심사 테스트', plan: 'FREE', role: 'user', credits: 0, createdAt: now, lastGrantAt: now }], packs: [initialPack], orders: [{ id: 'ord_browser_historical', userId, sku: 'credits-20', title: '기존 크레딧 구매 (보존 예시)', kind: 'credits', amount: 4900, credits: 20, plan: null, status: 'PAID', provider: 'portone', createdAt: now, paidAt: now }] });
 await command('SET', 'emotime:store', JSON.stringify(fixture));
@@ -70,17 +70,17 @@ await context.route('**/api/checkout/recover', async (route) => {
 const page = await context.newPage(); page.setDefaultTimeout(25000);
 async function shot(name, target = page, fullPage = true) { await target.evaluate(() => document.fonts.ready); await target.screenshot({ path: path.join(output, name), fullPage, type: 'jpeg', quality: 78, style: 'nextjs-portal { display: none !important; }' }); }
 try {
-  await page.goto(`${base}/pricing`); await page.getByRole('heading', { name: /12컷을 먼저 보고/ }).waitFor();
+  await page.goto(`${base}/pricing`); await page.getByRole('heading', { name: /4컷을 먼저 보고/ }).waitFor();
   const pricingText = await page.locator('main').innerText();
   check('pricing shows exactly the three fixed prices without checkout/top-up buttons', ['5,900','6,900','7,900'].every((price) => pricingText.includes(price)) && !await page.getByRole('button', { name: /충전|결제하기/ }).count());
   await shot('01-pricing.jpg');
   await page.goto(`${base}/studio/pack/${packId}`);
-  const buy = page.getByRole('button', { name: /12컷 미리보기 완료 후 구매/ }); await buy.waitFor();
-  check('incomplete preview cannot start checkout', await buy.isDisabled());
+  const buy = page.getByRole('button', { name: /미리보기 완료 후 구매/ }); await buy.waitFor();
+  check('incomplete four-cut sample cannot start checkout', await buy.isDisabled());
   releasePreview();
   const purchase = page.getByRole('button', { name: '5,900원으로 잠금 해제', exact: true }); await purchase.waitFor(); await purchase.waitFor({ state: 'visible' });
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent.includes('5,900원으로 잠금 해제') && !button.disabled));
-  check('last preview image enables purchase without refreshing the server page', await purchase.isEnabled());
+  check('fourth sample image enables purchase without refreshing the server page', await purchase.isEnabled());
   check('StrictMode does not duplicate the initial preview request', renderCalls.filter((item) => !item.finalize).length === 1);
   await purchase.click(); await page.waitForURL(/\/checkout\/ord_/);
   const orderId = new URL(page.url()).pathname.split('/').pop();
@@ -104,6 +104,9 @@ try {
   await shot('04-final-pack.jpg');
   await page.reload(); await page.getByText('구매한 팩 고화질 완성 12/12', { exact: true }).waitFor();
   check('reload reuses final cuts without another render request', renderCalls.filter((item) => item.finalize).length === 13);
+  await mutate((db) => { for (const frame of db.packs.find((item) => item.id === packId).frames) { frame.hiResAt = frame.finalizedAt; delete frame.finalizedAt; } });
+  await page.reload(); await page.getByText('구매한 팩 고화질 완성 12/12', { exact: true }).waitFor();
+  check('main-era hiResAt cuts remain complete after reload without more generation', renderCalls.filter((item) => item.finalize).length === 13);
   const download = page.waitForEvent('download'); await page.getByRole('button', { name: /ZIP.*저장|ZIP 다운로드/ }).first().click();
   check('completed pack exports a ZIP', (await download).suggestedFilename().endsWith('.zip'));
   await page.goto(`${base}/billing`); await page.getByRole('heading', { name: /구매 내역|결제 내역/ }).first().waitFor(); await shot('03-billing.jpg');

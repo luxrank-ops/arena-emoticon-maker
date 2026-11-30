@@ -11,20 +11,24 @@ import { seasonQueryString, seasonTeaserViews, seasonTimeContext } from '@/lib/s
 import { pageMetadata } from '@/lib/seo';
 import { HERO_PHOTO_CUTS, STYLE_TILES } from '@/lib/photo-samples';
 
+// 홈 스타일 스트립 — '실사 짤'과 그림이 거의 같은 '실사 포토' 타일은 빼고 4개만 보여 준다.
+// (11가지 전체는 /studio/upload 의 스타일 단계에서 고른다)
+const HOME_STYLE_TILES = STYLE_TILES.filter((tile) => tile.tone !== 'caricature').slice(0, 4);
+
 // 홈은 layout 의 기본 title·description·OG 를 그대로 쓰고, canonical 만 자기 참조로 고정한다.
 export async function generateMetadata() {
   return pageMetadata({ path: '/' });
 }
 
 const steps = [
-  { number: '01', title: '사진 고르기', text: '밝은 정면 사진을 선택하고 사진 상태를 확인해요.' },
-  { number: '02', title: '스타일과 시안 선택', text: '구도와 스타일을 정하고, 만들어진 시안 중 마음에 드는 것을 골라요.' },
-  { number: '03', title: '표정 골라 만들기', text: '컷 수와 감정 표현을 선택하면 이모티콘을 한 장씩 만들어요.' },
-  { number: '04', title: '편집하고 저장하기', text: '내 팩에서 컷을 편집하고 PNG나 ZIP으로 내려받아요.' },
+  { number: '01', title: '만들 팩 고르기', text: '기본 감정 팩, 2인 케미, 반려동물 집사 밈 중에서 골라요.' },
+  { number: '02', title: '사진 한 장 올리기', text: '얼굴이 잘 보이는 정면 사진이면 충분해요. 커플·반려 팩은 두 장이에요.' },
+  { number: '03', title: '4컷 먼저 확인', text: '고른 스타일로 4컷을 먼저 그려 드려요. 워터마크가 있어요.' },
+  { number: '04', title: '12컷 완성·저장', text: '마음에 들면 잠금 해제로 나머지 8컷까지 받아 카톡에 보내요.' },
 ];
 const questions = [
   { q: '사진은 어떻게 사용되나요?', a: '사진은 이 탭에 임시 보관되고, 생성 전 확인과 이미지 생성 시 Google Gemini로 전송됩니다. 원본 사진은 서버에 저장하지 않으며 생성된 시안과 컷은 보관됩니다.' },
-  { q: '몇 장을 만들 수 있고 비용은 얼마인가요?', a: '무료로 12컷 전체를 워터마크 미리보기로 먼저 확인할 수 있어요. 마음에 들면 단건 팩 완성권 5,900원(2인 케미 7,900원 · 반려동물 6,900원)으로 그 팩만 잠금 해제합니다. 지정한 팩의 최초 고화질 완성과 PNG·ZIP 저장이 포함되며 충전 잔액·크레딧 지급·구독·자동 갱신은 없습니다.' },
+  { q: '몇 장을 만들 수 있고 비용은 얼마인가요?', a: '무료로 앞 4컷을 워터마크 미리보기로 먼저 확인할 수 있어요. 결제 후에는 나머지 8컷까지 그려 지정한 12컷 팩을 완성합니다. 마음에 들면 단건 팩 완성권 5,900원(2인 케미 7,900원 · 반려동물 6,900원)으로 그 팩만 잠금 해제합니다. 지정한 팩의 최초 고화질 완성과 PNG·ZIP 저장이 포함되며 충전 잔액·크레딧 지급·구독·자동 갱신은 없습니다.' },
   { q: '사진을 다시 올려야 하나요?', a: '사진은 이 브라우저 탭에만 임시 보관됩니다. 탭을 닫거나 다른 기기에서 열면 시안을 만들 때 사용한 같은 사진을 다시 올려 주세요.' },
   { q: '카카오톡에서 사용할 수 있나요?', a: '내려받은 PNG나 GIF를 채팅방에 사진으로 보낼 수 있습니다. 카카오 이모티콘 스토어 정식 출품과 심사 통과는 별개이며 보장되지 않습니다.' },
 ];
@@ -47,7 +51,7 @@ export default async function LandingPage({
   // AI 스튜디오가 관리자 전용으로 잠겨 있는 동안에는 첫 화면이 막다른 길이 되지 않게
   // 지금 100% 동작하는 대사 스튜디오로 주 CTA 를 안내한다.
   const aiEnabled = canUseAiGeneration(user);
-  // 일반 방문자에게는 '12컷 무료 미리보기'가 열려 있다 — 첫 화면에서 그 사실을 분명히 알린다.
+  // 일반 방문자에게는 '4컷 무료 미리보기 → 12컷 완성'이 열려 있다 — 첫 화면에서 그 사실을 분명히 알린다.
   const trial = aiAccess(user) === 'trial';
   if (locale === 'en') {
     return (
@@ -66,7 +70,7 @@ export default async function LandingPage({
       tile: 'from-[#8B5CF6] to-[#6E29F5]',
       glow: 'shadow-[0_10px_22px_-12px_rgba(110,41,245,0.85)]',
       title: '내 사진 바로 스티커',
-      desc: 'AI 없이 배경만 떼서 바로 저장',
+      desc: 'AI 없이 사진 그대로 바로 저장',
       cta: '무료로 시작',
       href: '/studio/photo',
       badge: '무료',
@@ -78,7 +82,7 @@ export default async function LandingPage({
       glow: 'shadow-[0_10px_22px_-12px_rgba(168,85,247,0.85)]',
       title: 'AI 캐릭터 이모티콘',
       desc: '내 얼굴로 12컷 표정 팩',
-      cta: aiEnabled ? (trial ? '12컷 무료로 미리보기' : 'AI로 만들기') : 'AI 스튜디오 (준비 중)',
+      cta: aiEnabled ? (trial ? '4컷 무료로 미리보기' : 'AI로 만들기') : 'AI 스튜디오 (준비 중)',
       href: aiEnabled ? '/studio/upload' : '/quotes',
       badge: 'AI',
       badgeClass: 'border-primary/20 bg-primary/[0.07] text-primary-dark',
@@ -124,7 +128,7 @@ export default async function LandingPage({
                 <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full brand-gradient text-[9px] text-white">
                   ✦
                 </span>
-                {trial ? '12컷 전체를 워터마크로 무료 미리보기' : '사람과 반려동물 사진 한 장으로 시작해요'}
+                {trial ? '사진 1장 → 4컷은 무료, 마음에 들면 12컷' : '사람과 반려동물 사진 한 장으로 시작해요'}
               </span>
 
               <h1
@@ -137,11 +141,11 @@ export default async function LandingPage({
               </h1>
 
               <p className="mt-3 max-w-xl break-keep text-[13.5px] leading-relaxed text-sub sm:text-[15px]">
-                무엇을 만들지 먼저 고르세요. 사진 한 장이면 충분하고, 사진이 없어도 대사·프리셋으로 바로 만들 수 있어요.
+                무엇을 만들지 고르면 다음 화면에서 사진을 올려요. 사진이 없어도 대사·프리셋만으로 만들 수 있어요.
               </p>
 
               <div className="mt-4 flex flex-wrap gap-1.5">
-                {['사진 1장', '실사 짤 무료', '화풍 11종'].map((item) => (
+                {['사진 1장', '4컷 무료', '실사 기본'].map((item) => (
                   <span
                     key={item}
                     className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-white/65 px-2.5 py-1 text-[10.5px] font-bold text-sub backdrop-blur"
@@ -152,7 +156,7 @@ export default async function LandingPage({
                 ))}
               </div>
 
-              {/* 모바일 첫 화면 — 실사 사진 누끼 컷 3장을 바로 보여 준다(실사가 앱의 지향점). */}
+              {/* 모바일 첫 화면 — 실사 사진 스티커 3장을 바로 보여 준다(실사가 앱의 지향점). */}
               <div className="mt-5 flex max-w-md items-stretch gap-2 lg:hidden">
                 {HERO_PHOTO_CUTS.map((cut, i) => (
                   <div
@@ -174,7 +178,7 @@ export default async function LandingPage({
               <p className="mt-1.5 text-[9.5px] font-bold text-sub/80 lg:hidden">예시 이미지 · 내 사진으로 똑같이 만듭니다</p>
             </div>
 
-            {/* 데스크톱 전용 스티커 콜라주 — 실사 사진 누끼 컷을 스티커처럼 겹쳐 보여 준다. */}
+            {/* 데스크톱 전용 스티커 콜라주 — 실사 사진 스티커를 겹쳐 보여 준다. */}
             <div aria-hidden="true" className="relative hidden h-[320px] w-[370px] lg:block">
               <div className="sticker-frame absolute left-[86px] top-6 w-[186px] -rotate-[5deg] p-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -190,7 +194,7 @@ export default async function LandingPage({
               </div>
               <span className="absolute bottom-12 right-0 inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/85 px-3 py-1.5 text-[11px] font-black text-primary-dark shadow-card backdrop-blur">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-mint" />
-                사진 누끼 → 12컷
+                사진 그대로 → 12컷
               </span>
             </div>
           </div>
@@ -251,16 +255,16 @@ export default async function LandingPage({
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="eyebrow">STYLE LIBRARY</p>
-            <h2 id="tone-title" className="mt-2 text-lg font-extrabold tracking-[-0.025em] sm:text-xl">사진 그대로, 아니면 화풍을 골라서</h2>
-            <p className="mt-1 text-xs leading-relaxed text-sub sm:text-sm">기본은 사진 그대로 누끼 따는 <b>실사 짤</b>이에요. AI로 그릴 땐 무료 6가지 화풍, 결제하면 11종 전체가 열려요.</p>
+            <h2 id="tone-title" className="mt-2 text-lg font-extrabold tracking-[-0.025em] sm:text-xl">사진 그대로, 아니면 그림 스타일을 골라서</h2>
+            <p className="mt-1 text-xs leading-relaxed text-sub sm:text-sm">기본은 사진 그대로 쓰는 <b>실사 짤</b>이에요. 반려동물도 털 잔털을 다듬어 굵은 흰 테두리 다이컷 스티커로 오려요. AI로 그리면 무료 6가지, 결제하면 11가지 스타일이 모두 열려요.</p>
           </div>
           <Link href="/studio/upload" className="group inline-flex items-center gap-1 text-xs font-black text-primary-dark">
             사진으로 만들기
             <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" aria-hidden="true" />
           </Link>
         </div>
-        <ul className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
-          {STYLE_TILES.map((tile) => (
+        <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          {HOME_STYLE_TILES.map((tile) => (
             <li key={tile.src} className={`group overflow-hidden rounded-[1.15rem] border bg-white p-1.5 text-center shadow-card transition duration-300 hover:-translate-y-0.5 hover:shadow-pop ${tile.tone === 'photo-sticker' ? 'border-primary/35 ring-1 ring-primary/20' : 'border-line/80'}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={tile.src} alt={`${tile.label.ko} 스타일 이모티콘 예시`} width={512} height={512} className="aspect-square w-full rounded-[0.9rem] object-contain transition duration-300 group-hover:scale-[1.03]" />
@@ -280,7 +284,7 @@ export default async function LandingPage({
             <div>
               <p className="eyebrow">KILLER THEMES</p>
               <h2 id="killer-title" className="h2 mt-2">요즘 제일 많이 만드는 두 팩</h2>
-              <p className="mt-2 max-w-2xl break-keep text-sm leading-relaxed text-sub">사진 2장이면 커플·단톡방 케미, 한 장이면 반려동물 집사 밈. 12컷 전체를 먼저 보고 필요한 팩만 잠금 해제해요.</p>
+              <p className="mt-2 max-w-2xl break-keep text-sm leading-relaxed text-sub">사진 2장면 커플·단톡방 케미, 한 장이면 반려동물 집사 밈. 무료 4컷으로 먼저 보고 마음에 들면 잠금 해제로 12컷을 완성해요.</p>
             </div>
             <Link href="/presets" className="group inline-flex items-center gap-1 text-sm font-black text-primary-dark">
               전체 프리셋 보기
@@ -293,7 +297,7 @@ export default async function LandingPage({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/samples/photo/couple-hug.webp" alt="" width={96} height={96} className="h-12 w-12 rounded-2xl border border-white/70 bg-white object-contain shadow-[0_10px_24px_-18px_rgba(255,77,141,0.9)]" />
                 <span className="rounded-full border border-white/80 bg-white/80 px-2.5 py-1 text-[10px] font-black text-primary-dark shadow-sm backdrop-blur">
-                  {trial ? '12컷 무료 미리보기' : '12컷 · 7,900원'}
+                  {trial ? '4컷 무료 미리보기' : '12컷 · 7,900원'}
                 </span>
               </div>
               <div className="flex flex-1 flex-col p-5">
@@ -301,7 +305,7 @@ export default async function LandingPage({
                 <p className="mt-1 break-keep text-sm leading-relaxed text-sub">“퇴근 후 치맥 콜?”, “야근 중 살려줘”, “삐짐 vs 달래기” — 커플·친구 12컷 전용.</p>
                 <p className="mt-3 text-[11px] font-bold text-sub">사진 2장 · 12컷 · 완성권 7,900원</p>
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-black text-primary-dark">
-                  12컷 미리보기
+                  4컷 먼저 보기
                   <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
                 </span>
               </div>
@@ -309,20 +313,31 @@ export default async function LandingPage({
             <Link href="/studio/upload?format=pet-meme&subject=pet" className="group relative overflow-hidden rounded-[1.5rem] border border-line/80 bg-white shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-pop">
               <div className="relative flex items-center justify-between gap-2 bg-[radial-gradient(120%_120%_at_8%_0%,#D8F7E8_0%,#F2FDF7_48%,#FFFFFF_100%)] px-5 py-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/samples/photo/pet-dog-beg.webp" alt="" width={96} height={96} className="h-12 w-12 rounded-2xl border border-white/70 bg-white object-contain shadow-[0_10px_24px_-18px_rgba(14,159,110,0.9)]" />
+                <img src="/samples/photo/pet-dog-sit.webp" alt="" width={96} height={96} className="h-12 w-12 rounded-2xl border border-white/70 bg-white object-contain shadow-[0_10px_24px_-18px_rgba(14,159,110,0.9)]" />
                 <span className="rounded-full border border-white/80 bg-white/80 px-2.5 py-1 text-[10px] font-black text-mint shadow-sm backdrop-blur">
-                  {trial ? '12컷 무료 미리보기' : '12컷 · 6,900원'}
+                  {trial ? '4컷 무료 미리보기' : '12컷 · 6,900원'}
                 </span>
               </div>
               <div className="flex flex-1 flex-col p-5">
                 <h3 className="text-lg font-extrabold tracking-[-0.02em]">반려동물 집사 밈 팩</h3>
-                <p className="mt-1 break-keep text-sm leading-relaxed text-sub">“간식 내놔”, “산책 가자”, “집사야 일해라”, “밥 줘”, “누가 방귀 꼈어” — 강아지·고양이 12컷.</p>
+                <p className="mt-1 break-keep text-sm leading-relaxed text-sub">“지금 뭐 먹어?”, “나 좀 봐줘”, “삐졌어 건들지마”, “오늘 늦게 와?” — 우리 애가 사람 말로 말하는 12컷.</p>
                 <p className="mt-3 text-[11px] font-bold text-sub">사진 1장 · 12컷 · 완성권 6,900원</p>
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-black text-primary-dark">
-                  12컷 미리보기
+                  4컷 먼저 보기
                   <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
                 </span>
               </div>
+            </Link>
+          </div>
+          {/* 채널 랜딩(/couple · /team) — 이 두 팩의 상세 안내로 이어지게 해 고아 페이지가 되지 않게 한다. */}
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-black">
+            <Link href="/couple" className="inline-flex items-center gap-1 text-primary-dark hover:underline">
+              커플 이모티콘 12컷 안내
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <Link href="/team" className="inline-flex items-center gap-1 text-primary-dark hover:underline">
+              팀 단톡방 이모티콘 12컷 안내
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -356,29 +371,28 @@ export default async function LandingPage({
         <div className="wrap">
           <p className="eyebrow">PRICING</p>
           <h2 id="price-title" className="h2 mt-2">미리 보고, 필요한 만큼만</h2>
-          <p className="mt-2 text-sm leading-relaxed text-sub">12컷 워터마크 미리보기를 무료로 확인한 뒤, 마음에 드는 그 팩 하나만 1회 결제하세요. 충전·구독·자동 갱신은 없습니다.</p>
-          <div className="mt-5 grid gap-3 md:grid-cols-3">
-            {PRICE_TIERS.map((tier) => {
-              const card = (
-                <div className={`flex h-full flex-col rounded-[1.5rem] p-5 ${tier.highlight ? 'bg-white' : 'border border-line/80 bg-white/90 shadow-card'}`}>
-                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-sub">{tier.name}</p>
-                  <p className="mt-2 text-2xl font-extrabold tracking-[-0.03em]">
+          <p className="mt-2 text-sm leading-relaxed text-sub">무료 4컷으로 먼저 확인한 뒤, 지정한 그 팩 하나만 1회 결제해 12컷을 완성하세요. 충전·크레딧 지급·자동 갱신은 없습니다.</p>
+          {/* 홈에서는 가격을 한눈에 비교할 수 있게 세 줄로만 보여 주고, 조건·환불은 /pricing 에서 본다. */}
+          <div className="mt-5 overflow-hidden rounded-[1.4rem] border border-line/80 bg-white shadow-card">
+            {PRICE_TIERS.map((tier) => (
+              <Link
+                key={tier.id}
+                href="/pricing"
+                className={`flex items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-primary/[0.03] sm:px-5 ${tier.highlight ? 'bg-primary/[0.04]' : 'border-t border-line/70'}`}
+              >
+                <span className="min-w-0">
+                  <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-sub">{tier.name}</span>
+                  <span className="mt-0.5 block break-keep text-[12px] font-bold text-primary-dark">{tier.tagline}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block text-lg font-extrabold tracking-[-0.03em]">
                     {tier.priceLabel}
-                    <span className="text-xs font-bold text-sub"> {tier.unit}</span>
-                  </p>
-                  <p className="mt-1 text-[12px] font-bold text-primary-dark">{tier.tagline}</p>
-                  <ul className="mt-3 flex-1 space-y-1 text-[11px] leading-relaxed text-sub">
-                    {tier.points.map((point) => <li key={point}>· {point}</li>)}
-                  </ul>
-                  <Link href="/pricing" className="btn-ghost mt-4 !py-2 text-xs">자세히 보기 →</Link>
-                </div>
-              );
-              return tier.highlight ? (
-                <div key={tier.id} className="gradient-ring shadow-glow">{card}</div>
-              ) : (
-                <div key={tier.id}>{card}</div>
-              );
-            })}
+                    <span className="text-[11px] font-bold text-sub"> {tier.unit}</span>
+                  </span>
+                  <span className="mt-0.5 block text-[10.5px] font-black text-primary-dark">자세히 →</span>
+                </span>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
@@ -386,9 +400,9 @@ export default async function LandingPage({
       {/* ── 컷 편집 가이드 ───────────────────────────────────────── */}
       <section id="accessory-guide" className="wrap scroll-mt-36 py-10 sm:py-14" aria-labelledby="accessory-guide-title">
         <p className="eyebrow">CUT EDITOR</p>
-        <h2 id="accessory-guide-title" className="h2 mt-2">표정과 악세사리 바꾸기</h2>
-        <p className="mt-2 max-w-2xl break-keep text-sm leading-relaxed text-sub">내 팩에서 컷의 편집을 누른 뒤 표정·문구·악세사리를 고르고 ‘다시 그리기’를 눌러 적용해요. 악세사리는 최대 3개까지 고를 수 있어요.</p>
-        <div className="mt-4 flex flex-wrap gap-2" aria-label="악세사리 예시">
+        <h2 id="accessory-guide-title" className="h2 mt-2">만든 뒤에도 고칠 수 있어요</h2>
+        <p className="mt-2 max-w-2xl break-keep text-sm leading-relaxed text-sub">내 팩에서 컷을 누르면 표정·문구·액세서리를 바꿔 다시 그릴 수 있어요. 액세서리는 한 컷에 3개까지예요.</p>
+        <div className="mt-4 flex flex-wrap gap-2" aria-label="액세서리 예시">
           {ACCESSORIES.slice(0, 4).map((item) => (
             <span key={item.id} className="inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-white px-3 py-1.5 text-[11px] font-bold text-sub shadow-card">
               <span aria-hidden="true" className="text-sm">{item.emoji}</span> {item.name}

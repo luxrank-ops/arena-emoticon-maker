@@ -54,7 +54,7 @@ export default async function BillingPage() {
                 ? '관리자 계정 · 크레딧 차감 없음 · 모든 스타일 사용 가능'
                 : user.plan !== 'FREE'
                   ? `기존 유료 구매 조건에 따라 제공됩니다${user.planExpiresAt ? ` · 만료 ${formatKstDate(user.planExpiresAt)}` : ''}. 자동 갱신되지 않습니다.`
-                  : '신규 가입·무료 월간 크레딧 지급은 종료했습니다. 무료 12컷 미리보기는 잔액 없이 별도 제공됩니다.'}
+                  : '신규 가입·무료 월간 크레딧 지급은 종료했습니다. 무료 4컷 미리보기는 계정당 최초 1회, 잔액 없이 별도 제공됩니다.'}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link href="/studio/upload" className="btn-dark !py-2 text-xs">팩 만들기</Link>

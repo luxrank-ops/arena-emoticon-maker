@@ -16,15 +16,15 @@ export async function generateMetadata() {
     path: '/pricing',
     title: tr(locale, '가격 — 지정한 12컷 팩 1회 완성 | 이모티학', 'Pricing — one-time 12-cut pack completion | EmotiHak'),
     description: tr(locale,
-      '무료 12컷 워터마크 미리보기 후 그 팩만 1회 결제. 일반 5,900원·반려동물 6,900원·2인 케미 7,900원. 크레딧 충전·자동 갱신 없음.',
-      'Preview 12 watermarked cuts free, then complete that specific pack. Person ₩5,900, pet ₩6,900, duo ₩7,900. No top-ups or automatic renewals.'),
+      '무료 4컷 워터마크 미리보기 후 그 팩만 1회 결제. 일반 5,900원·반려동물 6,900원·2인 케미 7,900원. 크레딧 충전·자동 갱신 없음.',
+      'Preview 4 watermarked cuts free, then complete that specific pack. Person ₩5,900, pet ₩6,900, duo ₩7,900. No top-ups or automatic renewals.'),
   });
 }
 
 const FAQ = [
   {
     q: '무엇을 구매하나요?',
-    a: '미리보기에서 확인한 특정 12컷 팩 1개입니다. 그 팩의 최초 고화질 완성, 워터마크 제거, 투명 PNG·ZIP 저장이 포함됩니다. 다른 팩에 사용할 잔액·포인트·크레딧이나 기간제 플랜을 받는 상품이 아닙니다.',
+    a: '무료 4컷으로 확인한 특정 팩의 12컷 완성 상품 1개입니다. 나머지 8컷 생성도 포함됩니다. 그 팩의 최초 고화질 완성, 워터마크 제거, 투명 PNG·ZIP 저장이 포함됩니다. 다른 팩에 사용할 잔액·포인트·크레딧이나 기간제 플랜을 받는 상품이 아닙니다.',
   },
   {
     q: '결제하면 바로 저장할 수 있나요?',
@@ -55,7 +55,7 @@ export default async function PricingPage() {
     <div className="wrap py-12">
       <div className="mx-auto max-w-2xl text-center">
         <span className="chip !border-ink !bg-lemon !text-ink">지정 팩 · 1회 결제</span>
-        <h1 className="h1 mt-4 !text-[clamp(1.8rem,4vw,2.8rem)]">12컷을 먼저 보고,<br className="sm:hidden" /> 그 팩 하나만 완성</h1>
+        <h1 className="h1 mt-4 !text-[clamp(1.8rem,4vw,2.8rem)]">4컷을 먼저 보고,<br className="sm:hidden" /> 그 팩 하나만 완성</h1>
         <p className="mt-3 text-sm leading-relaxed text-sub">무료 워터마크 미리보기 → 마음에 드는 팩 선택 → 1회 결제 → 고화질 완성·저장</p>
         <p className="mt-2 text-xs font-bold text-sub">충전 잔액·포인트 지급 없음 · 구독·자동 갱신 없음 · 표시 가격은 부가세 포함</p>
       </div>
@@ -69,7 +69,7 @@ export default async function PricingPage() {
             <p className="mt-2 text-3xl font-black">{tier.priceLabel}<span className="text-xs font-bold text-sub"> {tier.unit}</span></p>
             <p className="mt-2 text-sm font-bold text-coralink">{tier.tagline}</p>
             <ul className="mt-4 flex-1 space-y-2 text-sm text-ink/80">{tier.points.map((point) => <li key={point}>· {point}</li>)}</ul>
-            <Link href={tier.href} className="btn-primary mt-6 block w-full text-center">무료 12컷 미리보기 시작</Link>
+            <Link href={tier.href} className="btn-primary mt-6 block w-full text-center">무료 4컷 미리보기 시작</Link>
             <p className="mt-2 text-center text-[10px] text-sub">이 버튼으로 결제가 발생하지 않습니다.</p>
           </div>
         ))}

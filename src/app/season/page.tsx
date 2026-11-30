@@ -4,6 +4,8 @@ import { SeasonPropArt } from '@/components/season/SeasonPropArt';
 import { SeasonCountdownClock } from '@/components/season/SeasonCountdownClock';
 import { getLocale } from '@/lib/i18n/server';
 import { localizedPath, tr } from '@/lib/i18n/locale';
+import { getCurrentUser } from '@/lib/session';
+import { isAdmin } from '@/lib/admin-access';
 import { pageAlternates } from '@/lib/seo';
 import {
   SEASON_PREVIEW_VALUE,
@@ -63,16 +65,25 @@ function PackCard({
   nowIso,
   query,
   locale,
+  admin,
 }: {
   view: SeasonPackView;
   nowIso: string;
   query: string;
   locale: 'ko' | 'en';
+  admin: boolean;
 }) {
   const t = (ko: string, en: string) => tr(locale, ko, en);
   const { pack } = view;
   const props = seasonPropsForPack(pack.id);
   const open = view.stage === 'open';
+  // 검수 모드(?preview · ?at)로 들어와 "오픈"으로 보이는 카드는 스튜디오까지 모드를 이어 줘야
+  // 도착 화면에서도 소품이 열려 있다. query 를 그대로 이어 붙이고 season 만 바꾼다.
+  const photoHref = (() => {
+    const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query);
+    params.set('season', pack.id);
+    return localizedPath(locale, `/studio/photo?${params.toString()}`);
+  })();
 
   return (
     <section
@@ -118,7 +129,11 @@ function PackCard({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[1.2rem] border border-line/80 bg-cream/60 px-3.5 py-3">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.14em] text-sub/80">
-              {open ? t('지금 오픈', 'OPEN NOW') : t('오픈까지', 'UNTIL OPEN')}
+              {open
+                ? t('지금 오픈', 'OPEN NOW')
+                : view.stage === 'upcoming'
+                  ? t('티저 공개까지', 'UNTIL TEASER')
+                  : t('오픈까지', 'UNTIL OPEN')}
             </p>
             <p className={`mt-1 ${pack.accent.ink}`}>
               {open ? (
@@ -127,19 +142,34 @@ function PackCard({
                 <SeasonCountdownClock targetIso={view.targetAt} nowIso={nowIso} size="md" />
               )}
             </p>
+            {!open && view.stage === 'upcoming' ? (
+              <p className="mt-1.5 text-[10px] font-bold leading-relaxed text-sub">
+                {t(
+                  `${view.teaseLabel} 티저 공개 · ${view.openLabel} 오픈`,
+                  `Teaser ${view.teaseLabelEn} · opens ${view.openLabelEn}`,
+                )}
+              </p>
+            ) : null}
           </div>
           <StageBadge view={view} locale={locale} />
           {open ? (
-            <Link href={localizedPath(locale, `/studio/photo?season=${pack.id}`)} className="btn-primary !px-4 !py-2.5 text-[13px]">
+            <Link href={photoHref} className="btn-primary !px-4 !py-2.5 text-[13px]">
               {t('내 사진에 소품 얹기', 'Add props to my photo')} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           ) : (
-            <Link
-              href={`/season?preview=${SEASON_PREVIEW_VALUE}${query.includes('at=') ? `&${query.replace(/^\?/, '')}` : ''}#${pack.id}`}
-              className="btn-ghost !px-4 !py-2.5 text-[12px]"
-            >
-              {t('미리보기 모드로 확인', 'Open preview mode')}
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={localizedPath(locale, '/waitlist')} className="btn-primary !px-4 !py-2.5 text-[12.5px]">
+                {t('오픈 알림 받기', 'Notify me')} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+              {admin ? (
+                <Link
+                  href={`/season?preview=${SEASON_PREVIEW_VALUE}${query.includes('at=') ? `&${query.replace(/^\?/, '')}` : ''}#${pack.id}`}
+                  className="text-[10.5px] font-bold text-sub underline underline-offset-2 hover:text-ink"
+                >
+                  {t('미리보기', 'Preview')}
+                </Link>
+              ) : null}
+            </div>
           )}
         </div>
 
@@ -152,9 +182,18 @@ function PackCard({
               <span aria-hidden="true" className="h-4 w-1 rounded-full brand-gradient" />
               {t('AI 프롬프트 (미리 탑재)', 'AI prompts (preloaded)')}
             </h3>
-            <span className="text-[10px] font-bold text-sub">{pack.prompts.length} {t('종', 'items')}</span>
           </div>
-          <div className="mt-2 space-y-2">
+          {/* 영어 원문 22줄이 그대로 펼쳐지면 "고장 난 화면"으로 읽힌다. 기본은 접아 두고,
+              무엇이 나오는지는 바로 위 카드 아트·아래 누끼 소품으로 전달한다. */}
+          <details className="group mt-2 rounded-[1.1rem] border border-line/80 bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-[11.5px] font-extrabold text-sub marker:content-none [&::-webkit-details-marker]:hidden">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="text-[10px] transition-transform group-open:rotate-90">▶</span>
+                {t('AI 프롬프트 원문 보기', 'Show raw prompts')}
+              </span>
+              <span className="text-[10px] font-bold text-sub/80">{pack.prompts.length} {t('종', 'items')}</span>
+            </summary>
+            <div className="space-y-2 px-2.5 pb-2.5">
             {KIND_ORDER.map((kind) => {
               const items = pack.prompts.filter((prompt) => prompt.kind === kind);
               if (!items.length) return null;
@@ -175,7 +214,8 @@ function PackCard({
                 </div>
               );
             })}
-          </div>
+            </div>
+          </details>
         </div>
 
         {/* 누끼 소품 — /studio/photo 데코 영역에 오픈일에 열린다 */}
@@ -226,7 +266,8 @@ export default async function SeasonPage({
 }: {
   searchParams: Promise<{ preview?: string; at?: string }>;
 }) {
-  const [params, locale] = await Promise.all([searchParams, getLocale()]);
+  const [params, locale, user] = await Promise.all([searchParams, getLocale(), getCurrentUser()]);
+  const admin = isAdmin(user);
   const context = seasonTimeContext(params);
   const views = seasonViews(context.now, context.preview);
   const nowIso = context.now.toISOString();
@@ -269,7 +310,11 @@ export default async function SeasonPage({
           <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
             <div className="rounded-[1.4rem] border border-line/80 bg-white/90 p-4 shadow-card backdrop-blur">
               <p className="text-[10px] font-black uppercase tracking-[0.14em] text-sub/80">
-                {nextView ? t('다음 오픈', 'NEXT OPEN') : t('지금 오픈', 'OPEN NOW')}
+                {nextView
+                  ? nextView.stage === 'upcoming'
+                    ? t('다음 티저 공개', 'NEXT TEASER')
+                    : t('다음 오픈', 'NEXT OPEN')
+                  : t('지금 오픈', 'OPEN NOW')}
               </p>
               {nextView ? (
                 <>
@@ -314,7 +359,10 @@ export default async function SeasonPage({
             </div>
           </div>
 
-          {/* 검수 모드 안내 — 대표님이 오픈 전 화면을 확인할 때만 쓰는 링크 */}
+          {/* 검수 모드 안내 — 대표님이 오픈 전 화면을 확인할 때만 쓰는 내부 링크.
+              일반 사용자에게는 내부 파라미터(?preview·&at)가 "개발용 화면" 신호로 읽히므로
+              관리자 세션에서만 그린다. 검수 주소는 북마크로 쓰면 된다. */}
+          {admin ? (
           <div className="mt-3 rounded-[1.2rem] border border-dashed border-primary/25 bg-primary/[0.04] px-3.5 py-2.5">
             <p className="text-[10.5px] font-bold leading-relaxed text-sub">
               <span className="font-black text-primary-dark">
@@ -344,12 +392,13 @@ export default async function SeasonPage({
               ))}
             </div>
           </div>
+          ) : null}
         </div>
       </section>
 
       <div className="wrap space-y-4">
         {views.map((view) => (
-          <PackCard key={view.pack.id} view={view} nowIso={nowIso} query={query} locale={locale} />
+          <PackCard key={view.pack.id} view={view} nowIso={nowIso} query={query} locale={locale} admin={admin} />
         ))}
 
         <section className="rounded-[1.5rem] border border-line/80 bg-cream/70 p-4 text-[11.5px] leading-relaxed text-sub sm:p-5">

@@ -32,7 +32,7 @@ export async function POST(req: Request) {
       if (!pack) return 'none';
       const balance = db.users.find((account) => account.id === user.id)?.credits ?? 0;
       const entitled = !!pack.unlockedAt || pack.creditsSpent > 0 || isUnlimited(user) || effectivePlan(user) !== 'FREE';
-      const unfinished = pack.frames.filter((frame) => !frame.hiddenAt && (pack.preview ? !frame.finalizedAt : !frame.imageId));
+      const unfinished = pack.frames.filter((frame) => !frame.hiddenAt && (pack.preview ? !frame.imageId || !(frame.finalizedAt || frame.hiResAt) : !frame.imageId));
       const canComplete = entitled && unfinished.some((frame) => (frame.finalRenderAttempts ?? 0) < 3);
       if (!canComplete && balance <= 0 && !isUnlimited(user)) {
         if (entitled) return unfinished.length ? 'support' : 'complete';

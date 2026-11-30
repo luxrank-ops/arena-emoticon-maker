@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     const result = await withPaymentDB((db) => {
       const pack = db.packs.find((p) => p.id === packId && p.userId === user.id);
       if (!pack) return { code: 'PACK_NOT_FOUND', message: '팩을 찾을 수 없습니다.', status: 404 };
-      if (!fixedPackSaleReady(pack)) return { code: 'INVALID_PACK_PRODUCT', message: '12컷 미리보기 생성을 모두 마친 뒤 구매해 주세요.', status: 422 };
+      if (!fixedPackSaleReady(pack)) return { code: 'INVALID_PACK_PRODUCT', message: '이 팩의 무료 미리보기 생성을 마친 뒤 지정 12컷 완성을 구매해 주세요.', status: 422 };
       if (pack.unlockedAt) return { code: 'ALREADY_UNLOCKED', message: '이미 잠금이 해제된 팩입니다.', status: 409 };
       if (unlockSkuForPack(pack.format, pack.subjectKind) !== item.sku) return { code: 'SKU_MISMATCH', message: '이 팩에 맞는 완성권을 선택해 주세요.', status: 422 };
       // 버튼 중복 클릭/새 탭에서도 같은 팩의 미결제 주문을 재사용한다. 이미 시작한 결제를 확인하기 전 새로 과금하지 않는다.

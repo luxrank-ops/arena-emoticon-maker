@@ -224,6 +224,8 @@ export interface Frame {
   comboPairId?: string;
   /** 운영 검토 후 숨긴 콘텐츠 — 다시 생성하거나 이미지를 제공하지 않는다 */
   hiddenAt?: string;
+  /** main의 이전 고화질 완료 필드. finalizedAt과 동등한 완료 표식으로 읽고 신규 성공 시 함께 기록한다. */
+  hiResAt?: string;
 }
 
 export interface FrameView extends Frame {
@@ -247,6 +249,8 @@ export interface Pack {
   curationPackageId?: string;
   /** 'layer' 면 AI 는 글자 없이 그리고 앱이 한글 레이어를 합성한다 */
   textMode?: 'baked' | 'layer';
+  /** 생성할 때 고른 대사 글자체 — 컷 기본값이며 컷마다 편집기에서 바꿀 수 있다 */
+  textStyle?: 'round' | 'brush' | 'meme' | 'myeongjo';
   /** 전 컷에 강제하는 고정 캐릭터 디자인 시트 */
   designSheet?: CharacterDesignSheet;
   tone: Tone;
@@ -259,11 +263,13 @@ export interface Pack {
   /** 'ai' 면 컷 이미지(imageId)가 있어야 완성. 없으면 레거시 SVG 재조합 팩 */
   renderer?: 'ai';
   /**
-   * 무료 12컷 워터마크 미리보기 팩.
-   *  · 결제 전에는 컷 전체가 반투명 워터마크와 함께 보이고 내보내기가 잠긴다.
-   *  · 단건 완성권(₩5,900~₩7,900) 결제로 unlockedAt 이 채워지면 고화질·투명 PNG·ZIP 이 열린다.
+   * 무료 미리보기 팩 (2026-11-27 원가 절감 개편).
+   *  · 팩 구성은 12컷 그대로이고, 무료로는 앞 `sampleCuts`(신규 팩은 4컷)만 Flash 로 그려 워터마크로 보여 준다.
+   *  · sampleCuts가 없는 기존 팩은 종전의 cuts(12컷) 미리보기로 유지한다.
+   *  · 나머지 컷은 이미지 없이 잠금 상태로 두고, 단건 완성권(₩5,900~₩7,900) 결제로 unlockedAt 이 채워지면
+   *    이어서 12컷 전체를 고화질로 그려 준다.
    */
-  preview?: { watermark: string; cuts: number; model?: 'flash' };
+  preview?: { watermark: string; cuts: number; sampleCuts?: number; model?: 'flash' };
   /** 단건 잠금 해제 결제 완료 시각 (있으면 내보내기·무워터마크가 열린다) */
   unlockedAt?: string;
   /** 잠금 해제에 쓴 SKU (영수증·고객지원 추적용) */

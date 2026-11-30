@@ -9,7 +9,7 @@
 - **Suggested audience:** Adults and older teens; confirm through the content-rating questionnaire
 - **Default text language:** English (United States)
 - **Package:** `com.emotihak.app`
-- **Support email:** `luxrank@gmail.com` (replace if a dedicated English support mailbox is configured)
+- **Support email:** `support@emotihak.com`
 - **Privacy URL:** `https://emotihak.com/en/privacy` — reviewed English policy required before submission
 - **Account-deletion URL:** `https://emotihak.com/en/account-deletion` — reviewed English page and working deletion flow required
 - **Ads declaration:** No ads in the current implementation; verify SDKs and Console declaration before submission

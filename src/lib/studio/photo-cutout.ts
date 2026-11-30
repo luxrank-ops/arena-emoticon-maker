@@ -31,6 +31,19 @@ export const CUTOUT_CAPTION_MAX = 24;
 /** 사진을 정사각으로 다듬을 때의 한 변(px) — 360 출력에 충분한 여유 */
 export const CUTOUT_PHOTO_SIDE = 800;
 
+/**
+ * 마감 방식 — cutout: 잔털을 다듬은 다이컷 스티커(굵은 흰 테두리 + 얇은 회색 윤곽) / frame: 사진 배경을 살린 둥근 사진 프레임.
+ *  · 11-27 에는 털 때문에 frame 이 기본이었으나, 11-29 레퍼런스 피드백(다이컷 누끼 품질 승인)으로 cutout 이 기본이다.
+ */
+export type CutoutBackdrop = 'cutout' | 'frame';
+
+/**
+ * 사진 프레임 비율 — 모두 캔버스 크기 대비 비율이라 360·512 어디서든 같은 모양이다.
+ *  · border 0.030(360 기준 약 11px 흰 보더) · radius 0.16(프레임 폭 대비) · margin 0.023(그림자 자리)
+ *  · public/samples/photo 의 반려동물 샘플도 같은 비율로 만들어 두었다.
+ */
+export const CUTOUT_PHOTO_FRAME = { border: 0.03, radius: 0.16, margin: 0.023 } as const;
+
 export type CutoutPosition = 'bottom' | 'top';
 /** 세로로 긴 사진을 정사각으로 자를 때 어디를 남길지 */
 export type CutoutCrop = 'face' | 'center';
@@ -55,7 +68,7 @@ export interface CutoutStyle {
 
 export const DEFAULT_CUTOUT_STYLE: CutoutStyle = {
   caption: '',
-  style: 'calli',
+  style: 'round',
   effect: 'none',
   decor: 'auto',
   emotion: 'joy',

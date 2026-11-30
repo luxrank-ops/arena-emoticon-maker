@@ -31,9 +31,9 @@ export const PLANS: Record<Plan, PlanDef> = {
     credits: 0,
     // 실제 허용 스타일 수는 src/lib/packs.ts 의 FREE_TONES 와 반드시 같아야 한다 (테스트로 검증).
     styles: 7,
-    tagline: '12컷 전체를 워터마크로 먼저 확인',
+    tagline: '무료 4컷 미리보기 → 12컷 완성',
     features: [
-      '12컷 풀팩 저해상도·워터마크 미리보기',
+      '무료 4컷 저해상도·워터마크 미리보기',
       '스타일 7종',
       '충전 잔액 없이 선택한 팩만 1회 결제',
       '마음에 들면 단건 완성권 ₩5,900',
@@ -81,6 +81,10 @@ export interface PriceTier {
   id: 'single' | 'pet' | 'duo';
   name: string;
   priceLabel: string;
+  /**
+   * 가격 뒤에 붙는 단위 라벨. 선행 슬래시('/팩'·'/월')를 쓰지 않는다 —
+   * Googlebot 이 본문 문자열 "/팩"을 상대 경로 URL 로 읽어 https://emotihak.com/팩 을 크롤·404 로 잡았다(2026-11-30 서치콘솔).
+   */
   unit: string;
   tagline: string;
   points: string[];
@@ -90,19 +94,19 @@ export interface PriceTier {
 
 export const PRICE_TIERS: PriceTier[] = [
   {
-    id: 'single', name: '일반 12컷 완성팩', priceLabel: '5,900원', unit: '/팩 · 1회',
+    id: 'single', name: '일반 12컷 완성팩', priceLabel: '5,900원', unit: '팩당 · 1회',
     tagline: '미리 확인한 내 팩 하나를 완성',
     points: ['지정한 일반 이모티콘 12컷', '고화질 완성 · 워터마크 제거', '투명 PNG · ZIP 저장', '크레딧 지급·자동 갱신 없음'],
     href: '/studio/upload', highlight: true,
   },
   {
-    id: 'pet', name: '반려동물 12컷 완성팩', priceLabel: '6,900원', unit: '/팩 · 1회',
+    id: 'pet', name: '반려동물 12컷 완성팩', priceLabel: '6,900원', unit: '팩당 · 1회',
     tagline: '우리 애 사진으로 만든 집사 밈 팩',
     points: ['지정한 반려동물 이모티콘 12컷', '고화질 완성 · 워터마크 제거', '투명 PNG · ZIP 저장', '다른 팩으로 전용되지 않는 단건 상품'],
     href: '/studio/upload?subject=pet&format=pet-meme',
   },
   {
-    id: 'duo', name: '2인 케미 12컷 완성팩', priceLabel: '7,900원', unit: '/팩 · 1회',
+    id: 'duo', name: '2인 케미 12컷 완성팩', priceLabel: '7,900원', unit: '팩당 · 1회',
     tagline: '사진 두 장으로 만든 우리의 케미',
     points: ['지정한 2인 케미 이모티콘 12컷', '고화질 완성 · 워터마크 제거', '투명 PNG · ZIP 저장', '구독·충전·후불 결제 없음'],
     href: '/studio/upload?format=duo-chemi',
@@ -115,7 +119,7 @@ export const PRICE_TIERS: PriceTier[] = [
 //  · 새 기능을 실제로 배포한 뒤에만 이 목록에서 해당 줄을 지운다.
 // ─────────────────────────────────────────────────────────────
 export const PLAN_DISCLOSURES = [
-  '무료 미리보기는 12컷 전체를 워터마크로 보여 줍니다. 실사 스티커는 무료 AI 미리보기에서 제외되며, 사진을 그대로 오려 만드는 도구는 별도로 무료 제공됩니다.',
+  '무료 미리보기는 계정당 최초 1회, 앞 4컷을 워터마크로 보여 줍니다. 결제 후 나머지 8컷과 앞 4컷 고화질 완성으로 지정한 12컷을 제공합니다. 실사 스티커는 무료 AI 미리보기에서 제외되며, 사진을 그대로 오려 만드는 도구는 별도로 무료 제공됩니다.',
   '완성팩은 미리 확인한 특정 팩 1개(12컷)에만 적용됩니다. 결제 승인 후 고화질 완성·워터마크 제거·투명 PNG와 ZIP 저장이 열립니다. 원본 사진을 다시 올려야 할 수 있습니다.',
   '크레딧 충전팩·크레딧 포함 월 이용권은 신규 판매하지 않습니다. 금액 잔액·포인트·다른 상품에 사용할 제작권을 지급하지 않으며, 정기결제·자동 갱신도 없습니다.',
   '간편결제는 PG·간편결제사 계약 심사 및 상점 설정이 완료된 수단에 한해 결제 화면에 표시합니다. 상품 구조 변경만으로 간편결제가 자동 승인되지는 않습니다.',

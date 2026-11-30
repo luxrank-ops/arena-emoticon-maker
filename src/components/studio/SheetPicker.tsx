@@ -26,6 +26,8 @@ import { compressPhotoFile, linkPhoto, loadPhoto, renderImage, runLimited, saveP
 import type { Emotion, Palette, SheetVariant, StickerSpec, Tone, SubjectKind } from '@/lib/types';
 import { packFormatById, type PackFormatId } from '@/lib/pack-formats';
 import { PREVIEW_PACK_SIZE, TRIAL_MESSAGES } from '@/lib/trial-policy';
+import { CaptionFontPicker } from '@/components/studio/CaptionFontPicker';
+import type { TextLayerStyle } from '@/lib/studio/layers';
 import type { TrialStatus } from '@/lib/free-trial';
 
 // ─────────────────────────────────────────────────────────────
@@ -86,9 +88,11 @@ export function SheetPicker({
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [needPhoto, setNeedPhoto] = useState(false);
   const [photoTick, setPhotoTick] = useState(0);
-  // 무료 미리보기 팩 — 오늘 남은 미리보기 팩 수(서버 카운터)
-  const [previewLeft, setPreviewLeft] = useState(trialStatus?.previewPacksLeftToday ?? 0);
+  // 무료 미리보기 팩 — 계정의 남은 미리보기 팩 수(생애 서버 카운터)
+  const [previewLeft, setPreviewLeft] = useState(trialStatus?.previewPacksLeft ?? 0);
   const [previewBusy, setPreviewBusy] = useState(false);
+  // 대사 글자체 — 4종 중 하나를 고르면 이 팩의 모든 컷 기본 서체가 된다.
+  const [textStyle, setTextStyle] = useState<TextLayerStyle>('round');
   const activePackage = !formatInfo && composition === 'preset'
     ? CURATION_PACKAGES.find((pkg) => pkg.count === presetIds.length && pkg.cuts.every((cut, index) => presetIds[index] === cut.presetId))
     : undefined;
@@ -194,7 +198,7 @@ export function SheetPicker({
     };
   }
 
-  /** 무료 12컷 워터마크 미리보기 팩 — 크레딧 없이 만들고, 결제 전에는 내보내기가 잠긴다. */
+  /** 무료 미리보기(4컷) 팩 — 크레딧 없이 앞 4컷을 그리고, 결제 전에는 내보내기가 잠긴다. */
   async function createPreview() {
     if (!chosen || previewBusy) return;
     setPreviewBusy(true);
@@ -221,10 +225,10 @@ export function SheetPicker({
       const packRes = await fetch('/api/packs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sheetId, size: PREVIEW_PACK_SIZE, locale, preview: true, ...previewSelection }),
+        body: JSON.stringify({ sheetId, size: PREVIEW_PACK_SIZE, locale, preview: true, textStyle, ...previewSelection }),
       });
       const packJson = await packRes.json().catch(() => null);
-      if (!packRes.ok) throw new Error(locale === 'en' ? 'We could not open your preview pack. Please try again tomorrow.' : (packJson?.error?.message ?? '미리보기 팩을 만들지 못했어요.'));
+      if (!packRes.ok) throw new Error(locale === 'en' ? 'We could not open your preview pack. The free preview is once per account.' : (packJson?.error?.message ?? '미리보기 팩을 만들지 못했어요.'));
       setPreviewLeft((left) => Math.max(0, left - 1));
       try {
         if (loadPhoto(`sheet:${sheetId}`)) linkPhoto(`sheet:${sheetId}`, `pack:${packJson.packId}`);
@@ -283,6 +287,7 @@ export function SheetPicker({
           sheetId,
           size,
           locale,
+          textStyle,
           ...(activePackage ? { title: locale === 'en' ? activePackage.titleEn : activePackage.title, curationPackageId: activePackage.id } : {}),
           ...(format ? { format } : {}),
           ...(!format && composition === 'comic' ? { comicExpressionIds: comicIds } : {}),
@@ -412,17 +417,17 @@ export function SheetPicker({
         <div className="card p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <p className="text-sm font-black">{t('무료 12컷 미리보기', 'Free 12-cut preview')}</p>
+              <p className="text-sm font-black">{t('무료 4컷 미리보기', 'Free 4-cut preview')}</p>
               <p className="mt-1 max-w-xl text-xs leading-relaxed text-sub">
-                {t(TRIAL_MESSAGES.banner, 'Free preview: one draft, then all twelve cuts with a watermark. Unlock the pack to download.')}
+                {t(TRIAL_MESSAGES.banner, 'Free preview: one draft, then 4 of the 12 cuts with a watermark. Unlock the pack to finish all 12 cuts.')}
               </p>
             </div>
-            <span className="chip">{t(`오늘 ${previewLeft}팩 남음`, `${previewLeft} preview today`)}</span>
+            <span className="chip">{previewLeft > 0 ? t(`무료 미리보기 ${previewLeft}회 남음`, `${previewLeft} free preview left`) : t('무료 미리보기 사용함', 'Free preview used')}</span>
           </div>
 
           <ul className="mt-4 grid gap-1.5 text-[12px] leading-relaxed text-ink/80 sm:grid-cols-2">
-            <li>· {t('12컷 전체를 워터마크로 먼저 확인', 'See all 12 cuts, watermarked')}</li>
-            <li>· {t('마음에 들면 ₩5,900에 잠금 해제 (2인 케미 ₩7,900 · 반려동물 ₩6,900)', 'Unlock from ₩5,900 (duo ₩7,900 · pet ₩6,900)')}</li>
+            <li>· {t('먼저 4컷을 워터마크로 확인 (2×2 · 계정당 1회)', 'See 4 cuts watermarked first (2×2, once per account)')}</li>
+            <li>· {t('마음에 들면 ₩5,900에 잠금 해제 — 나머지 8컷까지 12컷 완성 (2인 케미 ₩7,900 · 반려동물 ₩6,900)', 'Unlock from ₩5,900 — the remaining 8 cuts finish all 12 (duo ₩7,900 · pet ₩6,900)')}</li>
             <li>· {t('충전 잔액·크레딧 지급 없이 그 팩만 1회 결제', 'Pay once for that pack, without top-ups or credit grants')}</li>
             <li>· {t('잠금 해제 후 고화질·투명 PNG·ZIP', 'High-res transparent PNG & ZIP after unlock')}</li>
           </ul>
@@ -438,13 +443,13 @@ export function SheetPicker({
             onClick={() => void createPreview()}
           >
             {previewBusy
-              ? t('12컷 미리보기 팩을 여는 중…', 'Opening your 12-cut preview…')
+              ? t('4컷 미리보기 팩을 여는 중…', 'Opening your 4-cut preview…')
               : previewLeft === 0
-                ? t('오늘의 무료 미리보기를 모두 사용했어요', "Today's free preview is used up")
-                : t(`12컷 전체 미리보기 팩 만들기`, 'Open my 12-cut preview pack')}
+                ? t('무료 미리보기를 이미 사용했어요 (계정당 1회)', 'Free preview already used (once per account)')
+                : t(`무료 4컷 미리보기 만들기`, 'Open my 4-cut preview pack')}
           </button>
           <p className="mt-2 text-center text-[11px] leading-relaxed text-sub">
-            {t('미리보기는 저해상도·워터마크이며, 결제 전에는 내보내기가 잠깁니다.', 'Previews are low-resolution and watermarked; exports stay locked until payment.')}
+            {t('4컷은 저해상도·워터마크이며, 결제 전에는 내보내기가 잠깁니다. 잠금 해제하면 나머지 8컷까지 12컷 전체를 받아요.', 'The 4 cuts are low-resolution and watermarked; exports stay locked until payment. Unlocking draws the remaining 8 cuts for the full 12.')}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <Link href={lp('/pricing')} className="btn-ghost !px-4 !py-2 text-xs">{t('가격 보기', 'See pricing')}</Link>
@@ -579,6 +584,16 @@ export function SheetPicker({
               {presetIds.length !== size ? <p className="mt-2 text-xs font-bold text-coralink">{t(`${size}개를 골라야 팩을 만들 수 있어요.`, `Pick ${size} presets to create this pack.`)}</p> : null}
             </div>
           ) : null}
+        </div>
+
+        <div className="mt-4 rounded-xl border-2 border-line p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-1">
+            <p className="text-sm font-black">{t('대사 글자체', 'Caption font')}</p>
+            <p className="text-[11px] text-sub">{t('컷마다 편집 화면에서 다시 바꿀 수 있어요', 'You can change it per cut later')}</p>
+          </div>
+          <div className="mt-2">
+            <CaptionFontPicker value={textStyle} onChange={setTextStyle} locale={locale} columns={4} label={t('글자체 고르기', 'Pick a font')} />
+          </div>
         </div>
 
         <div className="mt-4 rounded-xl border border-line bg-cream px-4 py-3 text-[12px] leading-relaxed text-sub">

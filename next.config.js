@@ -25,6 +25,11 @@ const nextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=15552000; includeSubDomains' },
         ],
       },
+      {
+        // /guide 안에 iframe 으로 들어가는 조각 문서 — 메타 태그와 함께 헤더로도 색인 제외를 알린다.
+        source: '/guide/manual.html',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
     ];
   },
 };

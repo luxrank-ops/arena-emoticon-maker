@@ -17,7 +17,8 @@ import {
 } from '@/lib/export';
 import { EMOTIONS } from '@/lib/art/sticker';
 import { formatBytes } from '@/lib/packager';
-import { LAYER_EFFECTS, TEXT_STYLES } from '@/lib/studio/layers';
+import { LAYER_EFFECTS, type TextLayerStyle } from '@/lib/studio/layers';
+import { CaptionFontPicker } from '@/components/studio/CaptionFontPicker';
 import { localizedPath, tr, type Locale } from '@/lib/i18n/locale';
 import { track } from '@/lib/analytics';
 import { SeasonPropArt } from '@/components/season/SeasonPropArt';
@@ -40,6 +41,7 @@ import {
 } from '@/lib/studio/motion';
 import { extractVideoFrames, isVideoFile } from '@/lib/studio/video-frames';
 import {
+  CUTOUT_PHOTO_FRAME,
   CUTOUT_CAPTION_MAX,
   CUTOUT_DEFAULT_OUTLINE,
   CUTOUT_MAX_OUTLINE,
@@ -55,15 +57,18 @@ import {
   cutoutSeed,
   cutoutSpec,
   hasCaption,
+  type CutoutBackdrop,
   type CutoutCrop,
   type CutoutStyle,
   type CutoutSuggestionLine,
 } from '@/lib/studio/photo-cutout';
 
 // ─────────────────────────────────────────────────────────────
-// 내 사진 바로 누끼 스티커 (무료 · 서버 왕복 없음)
+// 내 사진 바로 다이컷 스티커 (무료 · 서버 왕복 없음)
 //  · 사진 1~12장 또는 1~3초 숏폼 동영상을 올리면 기기 안에서 배경을 떼고
-//    흰 스티커 외곽선과 캘리그라피 한 줄을 얹어 360×360 투명 APNG/GIF/PNG 로 저장한다.
+//    잔털을 정리한 뒤 흰 테두리 + 얇은 회색 윤곽(다이컷)과 캘리그라피 한 줄을 얹어
+//    360×360 투명 APNG/GIF/PNG 로 저장한다.
+//  · 원본 배경을 살리는 '사진 프레임' 마감도 토글로 남아 있다(기본은 다이컷).
 //  · Gemini 를 호출하지 않으므로 원가 0원·대기 없음. 사진과 영상은 서버로 보내지 않는다.
 // ─────────────────────────────────────────────────────────────
 
@@ -95,7 +100,6 @@ const CHECKER: CSSProperties = {
   backgroundPosition: '0 0, 9px 9px',
 };
 
-const CUTOUT_TEXT_STYLE_IDS = ['calli', 'brush', 'hand', 'gothic', 'bold'] as const;
 const CUTOUT_EFFECT_IDS = ['none', 'heart', 'sparkle', 'star', 'crown', 'flower', 'party', 'sweat', 'zzz', 'question'] as const;
 
 /** 세로로 긴 사진을 정사각으로 다듬는다 (얼굴 위주 = 위쪽 32% 기준, 가운데 = 정중앙) */
@@ -138,8 +142,8 @@ function matteLabel(info: MatteInfo | undefined, locale: Locale): string | null 
   return tr(locale, '빠른 누끼 — 단색 배경이라 바로 뗐어요', 'Quick cutout — flat background removed');
 }
 
-function styleKeyOf(cut: Cutout, outline: number): string {
-  return JSON.stringify([cut.rev, cut.crop, cut.style, outline]);
+function styleKeyOf(cut: Cutout, outline: number, backdrop: CutoutBackdrop = 'cutout'): string {
+  return JSON.stringify([cut.rev, cut.crop, cut.style, outline, backdrop]);
 }
 
 /** 시즌 소품 묶음 — 서버가 오픈 여부를 판정해 넘긴다(props 는 소품 id 목록) */
@@ -160,11 +164,14 @@ export function PhotoCutoutStudio({
   locale = 'ko',
   seasonGroups = [],
   seasonFocus = null,
+  initialBackdrop = 'cutout',
 }: {
   locale?: Locale;
   seasonGroups?: SeasonPropGroup[];
   /** ?season=christmas 로 들어왔을 때 그 팩을 먼저 보여 준다 */
   seasonFocus?: string | null;
+  /** 시작 마감 방식 — /pets 처럼 반려동물 흐름에서 오면 'frame'(배경 유지) */
+  initialBackdrop?: CutoutBackdrop;
 }) {
   const t = (ko: string, en: string) => tr(locale, ko, en);
   const lp = (href: string) => localizedPath(locale, href);
@@ -172,6 +179,7 @@ export function PhotoCutoutStudio({
   const [cuts, setCuts] = useState<Cutout[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [outline, setOutline] = useState(CUTOUT_DEFAULT_OUTLINE);
+  const [backdrop, setBackdrop] = useState<CutoutBackdrop>(initialBackdrop);
   const [themeId, setThemeId] = useState<string>(CUTOUT_SUGGESTIONS[0]?.id ?? '');
   const [uploading, setUploading] = useState(false);
   const [rendering, setRendering] = useState<string[]>([]);
@@ -238,7 +246,6 @@ export function PhotoCutoutStudio({
   const currentMotion = selected?.style.motion ?? 'none';
   const isAnimatedSelected = isVideoSelected || currentMotion !== 'none';
 
-  const textStyles = useMemo(() => TEXT_STYLES.filter((item) => (CUTOUT_TEXT_STYLE_IDS as readonly string[]).includes(item.id)), []);
   const effects = useMemo(() => LAYER_EFFECTS.filter((item) => (CUTOUT_EFFECT_IDS as readonly string[]).includes(item.id)), []);
   const activeTheme = CUTOUT_SUGGESTIONS.find((theme) => theme.id === themeId) ?? CUTOUT_SUGGESTIONS[0];
 
@@ -249,7 +256,7 @@ export function PhotoCutoutStudio({
   // 컷 하나를 그린다 — 누끼 + 외곽선 + 시즌 소품 + 레이어 합성
   const renderCut = useCallback(
     async (cut: Cutout) => {
-      const key = `${styleKeyOf(cut, outline)}|${seasonPropKey}`;
+      const key = `${styleKeyOf(cut, outline, backdrop)}|${seasonPropKey}`;
       if (renderedRef.current.get(cut.id) === key) return;
       setRendering((prev) => (prev.includes(cut.id) ? prev : [...prev, cut.id]));
       try {
@@ -257,16 +264,17 @@ export function PhotoCutoutStudio({
         const spec = cutoutSpec({ photo: cut.photo, style: cut.style, seed: cutoutSeed(cut.id) });
         const canvas = await renderFrameCanvas(spec, {
           size: CUTOUT_SIZE,
-          outline,
+          outline: backdrop === 'frame' ? 0 : outline,
           preciseMatte: true,
           matteEngine: 'auto',
           seasonProp: seasonPlacement,
+          ...(backdrop === 'frame' ? { photoFrame: CUTOUT_PHOTO_FRAME } : {}),
           onMatte: (next) => {
             info = next;
           },
         });
         const latest = cutsRef.current.find((item) => item.id === cut.id);
-        if (latest && `${styleKeyOf(latest, outline)}|${seasonPropKey}` !== key) return;
+        if (latest && `${styleKeyOf(latest, outline, backdrop)}|${seasonPropKey}` !== key) return;
         renderedRef.current.set(cut.id, key);
         baseCanvasesRef.current.set(cut.id, canvas);
         const preview = canvas.toDataURL('image/png');
@@ -275,22 +283,25 @@ export function PhotoCutoutStudio({
         if (cut.videoFrames && cut.videoFrames.length > 1) {
           const vCanvases = await renderMultiFrameCanvases(cut.videoFrames, spec, {
             size: CUTOUT_SIZE,
-            outline,
+            outline: backdrop === 'frame' ? 0 : outline,
             preciseMatte: true,
             matteEngine: 'auto',
             seasonProp: seasonPlacement,
+            ...(backdrop === 'frame' ? { photoFrame: CUTOUT_PHOTO_FRAME } : {}),
           });
           videoCanvasesRef.current.set(cut.id, vCanvases);
         }
 
-        setCuts((prev) => prev.map((item) => (item.id === cut.id ? { ...item, preview, matte: info ?? item.matte } : item)));
+        // 배경 유지(프레임) 모드에는 누끼를 쓰지 않으므로 'AI 정밀 누끼' 표시도 남기지 않는다.
+        const matte = backdrop === 'frame' ? undefined : (info ?? cut.matte);
+        setCuts((prev) => prev.map((item) => (item.id === cut.id ? { ...item, preview, matte } : item)));
       } catch {
         setError(t('미리보기를 만들지 못했어요. 사진을 다시 선택해 주세요.', 'We could not build the preview. Please choose the photo again.'));
       } finally {
         setRendering((prev) => prev.filter((id) => id !== cut.id));
       }
     },
-    [outline, locale, t, seasonPlacement, seasonPropKey],
+    [outline, backdrop, locale, t, seasonPlacement, seasonPropKey],
   );
 
   // 소품을 바꾸면 모든 컷을 다시 그린다 — 미리보기가 곧 저장 결과와 같아야 한다.
@@ -306,7 +317,7 @@ export function PhotoCutoutStudio({
   );
 
   // 문구·구도·모션 변경 디바운스
-  const selectedKey = selected ? styleKeyOf(selected, outline) : '';
+  const selectedKey = selected ? styleKeyOf(selected, outline, backdrop) : '';
   useEffect(() => {
     if (!selected) return;
     const timer = window.setTimeout(() => enqueue(selected), 240);
@@ -314,7 +325,7 @@ export function PhotoCutoutStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey]);
 
-  // 외곽선 변경 시 전체 재렌더링
+  // 외곽선·마감 방식 변경 시 전체 재렌더링
   useEffect(() => {
     if (cuts.length === 0) return;
     const timer = window.setTimeout(() => {
@@ -322,7 +333,7 @@ export function PhotoCutoutStudio({
     }, 300);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outline]);
+  }, [outline, backdrop]);
 
   // 시즌 소품 변경 시 전체 재렌더링 (외곽선과 같은 방식 — 미리보기 = 저장 결과)
   useEffect(() => {
@@ -543,7 +554,14 @@ export function PhotoCutoutStudio({
       const index = cutsRef.current.findIndex((cut) => cut.id === selected.id);
       const safeIndex = index < 0 ? 0 : index;
       const spec = cutoutSpec({ photo: selected.photo, style: selected.style, seed: cutoutSeed(selected.id) });
-      const baseOpts = { size: CUTOUT_SIZE, outline, preciseMatte: true, matteEngine: 'auto' as const, seasonProp: seasonPlacement };
+      const baseOpts = {
+        size: CUTOUT_SIZE,
+        outline: backdrop === 'frame' ? 0 : outline,
+        preciseMatte: true,
+        matteEngine: 'auto' as const,
+        seasonProp: seasonPlacement,
+        ...(backdrop === 'frame' ? { photoFrame: CUTOUT_PHOTO_FRAME } : {}),
+      };
       const isVideo = (selected.videoFrames?.length ?? 0) > 1;
       const motion = selected.style.motion ?? 'none';
 
@@ -581,7 +599,9 @@ export function PhotoCutoutStudio({
           ? t(`🎬 움직이는 GIF 내려받기 완료 (${kb}KB)! 카카오톡 채팅방에 사진으로 보내면 바로 움직여요.`, `Downloaded moving GIF (${kb}KB)!`)
           : format === 'apng'
             ? t(`✨ 카톡 규격 APNG 내려받기 완료 (${kb}KB)! 카카오 이모티콘 스튜디오 제출용 무손실 투명 규격이에요.`, `Downloaded Kakao APNG (${kb}KB)!`)
-            : t(`🖼️ 투명 PNG 내려받기 완료 (${kb}KB)! 360×360 선명한 정지 스티커예요.`, `Downloaded transparent PNG (${kb}KB)!`),
+            : backdrop === 'frame'
+              ? t(`🖼️ 사진 프레임 PNG 내려받기 완료 (${kb}KB)! 원본 배경을 살린 둥근 프레임 360×360 스티커예요.`, `Downloaded framed PNG (${kb}KB)!`)
+              : t(`🖼️ 투명 다이컷 PNG 내려받기 완료 (${kb}KB)! 흰 테두리 스티커 360×360 이에요.`, `Downloaded die-cut PNG (${kb}KB)!`),
       );
     } catch {
       setError(t('스티커를 만들지 못했어요. 잠시 후 다시 시도해 주세요.', 'Could not build sticker. Please try again.'));
@@ -607,10 +627,11 @@ export function PhotoCutoutStudio({
 
       const isPackAnimated = packFormat !== 'png';
       const result = await exportKakaoPackZip(items, {
-        outline,
+        outline: backdrop === 'frame' ? 0 : outline,
         preciseMatte: true,
         matteEngine: 'auto',
         seasonProp: seasonPlacement,
+        ...(backdrop === 'frame' ? { photoFrame: CUTOUT_PHOTO_FRAME } : {}),
         motion: isPackAnimated ? 'bounce' : 'none',
         animationFormat: packFormat === 'gif' ? 'gif' : 'apng',
       });
@@ -657,11 +678,19 @@ export function PhotoCutoutStudio({
 
       <header>
         <p className="eyebrow">{t('PHOTO & VIDEO CUTOUT · FREE', 'PHOTO & VIDEO CUTOUT · FREE')}</p>
-        <h1 className="h2 mt-1 break-keep">📸 {t('내 사진·동영상 바로 누끼 스티커', 'Cut my photo & video into a sticker')}</h1>
+        <h1 className="h2 mt-1 break-keep">
+          📸 {backdrop === 'frame'
+            ? t('내 사진 그대로 사진 프레임 스티커', 'My photo in a rounded sticker frame')
+            : t('내 사진·동영상 바로 누끼 스티커', 'Cut my photo & video into a sticker')}
+        </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-sub">
           {t(
-            'AI가 새로 그리지 않아요. 올린 사진이나 1~3초 숏폼 영상 그대로 배경만 떼고, 캘리그라피 한 줄과 모션을 얹어 카톡 규격(360×360 투명 APNG/GIF)으로 바로 저장해요.',
-            'No AI redraw: remove background from your photo or short video, add lettering & motion, and export as KakaoTalk-ready 360×360 transparent APNG/GIF.',
+            backdrop === 'frame'
+              ? 'AI가 새로 그리지 않아요. 올린 사진 그대로, 원본 배경을 살린 둥근 사진 프레임에 캘리그라피 한 줄과 모션을 얹어 카톡 규격(360×360 APNG/GIF/PNG)으로 바로 저장해요.'
+              : 'AI가 새로 그리지 않아요. 올린 사진이나 1~3초 숏폼 영상 그대로 배경만 떼고, 캘리그라피 한 줄과 모션을 얹어 카톡 규격(360×360 투명 APNG/GIF)으로 바로 저장해요.',
+            backdrop === 'frame'
+              ? 'No AI redraw: keep your photo’s real background in a soft rounded frame, add lettering & motion, and export as KakaoTalk-ready 360×360 APNG/GIF/PNG.'
+              : 'No AI redraw: remove background from your photo or short video, add lettering & motion, and export as KakaoTalk-ready 360×360 transparent APNG/GIF.',
           )}
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-black">
@@ -672,9 +701,9 @@ export function PhotoCutoutStudio({
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)]">
-        {/* ── 미리보기 + 내려받기 ─────────────────────────── */}
-        <section className="card h-fit overflow-hidden lg:sticky lg:top-24">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:items-start">
+        {/* ── 미리보기 + 내려받기 — 모바일에서는 사진을 올린 다음에 보인다 ─────────── */}
+        <section className="card order-2 h-fit min-w-0 overflow-hidden lg:sticky lg:top-24 lg:order-none lg:col-start-1 lg:row-span-3 lg:row-start-1">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
             <p className="text-sm font-black">
               {t('미리보기', 'Preview')}
@@ -717,13 +746,18 @@ export function PhotoCutoutStudio({
               {selected && rendering.includes(selected.id) ? (
                 <div className="absolute inset-0 grid place-items-center bg-paper/70 backdrop-blur-[1px]">
                   <span role="status" className="rounded-full border border-line bg-white px-3 py-1.5 text-[11px] font-black text-ink shadow-soft">
-                    ✂️ {t('누끼 따는 중…', 'Cutting out…')}
+                    {backdrop === 'frame' ? t('📷 사진 프레임 만드는 중…', 'Framing photo…') : t('✂️ 누끼 따는 중…', 'Cutting out…')}
                   </span>
                 </div>
               ) : null}
             </div>
 
-            {/* 단일 컷 다운로드 버튼군 */}
+            {/* 내려받기 — 사진을 올려 컷이 생기기 전에는 버튼을 열지 않는다(0컷 ZIP 방지) */}
+            {!selected ? (
+              <p className="mt-4 rounded-xl border border-dashed border-line bg-cream/40 px-3 py-3 text-center text-[11px] font-bold leading-relaxed text-sub">
+                {t('사진을 올리면 여기에 저장 버튼이 생겨요. (무료 · 크레딧 0)', 'Add a photo and the save buttons appear here. (Free)')}
+              </p>
+            ) : (
             <div className="mt-4 space-y-2">
               {isAnimatedSelected ? (
                 <div className="grid gap-2">
@@ -764,7 +798,9 @@ export function PhotoCutoutStudio({
                   >
                     {busyFormat === 'png'
                       ? t('PNG 만드는 중…', 'Making PNG…')
-                      : t(`투명 PNG ${CUTOUT_SIZE}×${CUTOUT_SIZE} 내려받기`, `Download transparent PNG ${CUTOUT_SIZE}×${CUTOUT_SIZE}`)}
+                      : backdrop === 'frame'
+                        ? t(`사진 프레임 PNG ${CUTOUT_SIZE}×${CUTOUT_SIZE} 내려받기`, `Download framed PNG ${CUTOUT_SIZE}×${CUTOUT_SIZE}`)
+                        : t(`투명 PNG ${CUTOUT_SIZE}×${CUTOUT_SIZE} 내려받기`, `Download transparent PNG ${CUTOUT_SIZE}×${CUTOUT_SIZE}`)}
                   </button>
                   <button
                     type="button"
@@ -807,15 +843,15 @@ export function PhotoCutoutStudio({
                 </button>
               </div>
             </div>
+            )}
 
             {notice ? <p role="status" className="mt-3 rounded-xl border border-mint/40 bg-mint/10 px-3 py-2 text-[11px] font-bold leading-relaxed text-ink">{notice}</p> : null}
             {error ? <p role="alert" className="mt-3 rounded-xl border border-coral/50 bg-coral/10 px-3 py-2 text-[11px] font-bold leading-relaxed text-coralink">{error}</p> : null}
           </div>
         </section>
 
-        <div className="space-y-4">
           {/* ── 사진·동영상 올리기 ──────────────────────────────── */}
-          <section className="card p-4 sm:p-5">
+          <section className="card order-1 min-w-0 p-4 sm:p-5 lg:order-none lg:col-start-2 lg:row-start-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-black">{t('① 사진 또는 동영상 올리기', '① Add photos or video')}</h2>
@@ -966,7 +1002,7 @@ export function PhotoCutoutStudio({
           </section>
 
           {/* ── 문구·모션·스타일 편집 ────────────────────────── */}
-          <section className="card p-4 sm:p-5">
+          <section className="card order-3 min-w-0 p-4 sm:p-5 lg:order-none lg:col-start-2 lg:row-start-2">
             <h2 className="text-sm font-black">{t('② 문구·모션 편집', '② Lettering & motion')}</h2>
 
             {/* 1) 움직임 효과 선택 (단일 사진 모션 vs 동영상 원본 동작) */}
@@ -1088,24 +1124,15 @@ export function PhotoCutoutStudio({
               </div>
             </div>
 
-            {/* 서체 선택 */}
-            <p className="mt-4 text-[11px] font-black text-sub">{t('서체', 'Font')}</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {textStyles.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={!selected}
-                  aria-pressed={selected?.style.style === item.id}
-                  onClick={() => updateSelected({ style: item.id })}
-                  className={clsx(
-                    'min-h-9 rounded-full border px-3 text-[11px] font-black transition',
-                    selected?.style.style === item.id ? 'border-primary bg-primary text-white shadow-soft' : 'border-line bg-white text-sub hover:border-primary/50',
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
+            {/* 서체 선택 — 카드마다 그 서체로 쓴 예시 글자를 보여 준다 */}
+            <div className="mt-4">
+              <CaptionFontPicker
+                value={(selected?.style.style ?? 'round') as TextLayerStyle}
+                onChange={(style) => updateSelected({ style })}
+                locale={locale}
+                disabled={!selected}
+                label={t('서체', 'Font')}
+              />
             </div>
 
             {/* 문구 위치 및 사진 구도 */}
@@ -1255,7 +1282,7 @@ export function PhotoCutoutStudio({
                     </span>
                     <span className="mt-0.5 block text-[10px] leading-relaxed text-sub">
                       {t(
-                        '사진을 올리고 악세사리를 고르면 AI가 머리카락·조명·각도에 맞춰 모자·뿔·산타복·한복을 직접 그려요. (AI 12컷 미리보기)',
+                        '사진을 올리고 악세사리를 고르면 AI가 머리카락·조명·각도에 맞춰 모자·뿔·산타복·한복을 직접 그려요. (AI 4컷 미리보기)',
                         'Upload the photo, pick an accessory, and AI draws the hat, antlers, Santa suit or hanbok around your hair, light and angle. (AI cuts · credits)',
                       )}
                     </span>
@@ -1495,31 +1522,91 @@ export function PhotoCutoutStudio({
               </div>
             ) : null}
 
-            {/* 흰 스티커 외곽선 */}
+            {/* 마감 방식 — 다이컷 누끼 스티커가 기본, 원본 배경 프레임도 고를 수 있다 */}
             <div className="mt-4 rounded-xl border border-line bg-cream/50 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-black text-sub">{t('흰 스티커 외곽선', 'White sticker border')}</p>
-                <span className="text-[11px] font-black text-ink">{outline}px</span>
+              <p className="text-[11px] font-black text-sub">{t('마감 방식', 'Finish')}</p>
+              <div role="group" aria-label={t('마감 방식 선택', 'Choose finish')} className="mt-1.5 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={backdrop === 'cutout'}
+                  onClick={() => setBackdrop('cutout')}
+                  className={clsx(
+                    'rounded-xl border px-2 py-2 text-[11px] font-black transition',
+                    backdrop === 'cutout' ? 'border-primary bg-primary text-white shadow-soft' : 'border-line bg-white text-sub hover:text-ink',
+                  )}
+                >
+                  ✂️ {t('다이컷 스티커', 'Die-cut sticker')}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={backdrop === 'frame'}
+                  onClick={() => setBackdrop('frame')}
+                  className={clsx(
+                    'rounded-xl border px-2 py-2 text-[11px] font-black transition',
+                    backdrop === 'frame' ? 'border-mint bg-mint text-white shadow-soft' : 'border-line bg-white text-sub hover:text-ink',
+                  )}
+                >
+                  🖼️ {t('배경 유지 (사진 프레임)', 'Keep background (frame)')}
+                </button>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={CUTOUT_MAX_OUTLINE}
-                step={1}
-                value={outline}
-                onChange={(event) => setOutline(Number(event.target.value))}
-                className="mt-1 w-full accent-primary"
-                aria-label={t('흰 스티커 외곽선 두께', 'White sticker border width')}
-              />
-              <p className="mt-1 text-[10px] leading-relaxed text-sub">{t('모든 컷에 똑같이 적용돼요.', 'Applies to every cut.')}</p>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-sub">
+                {backdrop === 'frame'
+                  ? t(
+                      '사진 원본 배경을 그대로 살리고 흰 보더의 둥근 프레임으로 마감해요. 배경이 그대로 남아야 할 때 고르세요.',
+                      'Keeps the real photo background and finishes it in a rounded frame with a thin white border.',
+                    )
+                  : t(
+                      '배경을 지우고 털 잔털을 다듬어, 굵은 흰 테두리 + 얇은 회색 윤곽의 다이컷 스티커로 만들어요. 반려동물도 오린 스티커처럼 깔끔해요.',
+                      'Removes the background and tidies stray fur, then draws a thick white die-cut border with a thin grey contour — pets come out like a printed sticker.',
+                    )}
+              </p>
             </div>
+
+            {/* 흰 스티커 외곽선 — 누끼 모드에서만 */}
+            {backdrop === 'cutout' ? (
+              <div className="mt-4 rounded-xl border border-line bg-cream/50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-black text-sub">{t('흰 스티커 테두리 (다이컷)', 'White die-cut border')}</p>
+                  <span className="text-[11px] font-black text-ink">{outline}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={CUTOUT_MAX_OUTLINE}
+                  step={1}
+                  value={outline}
+                  onChange={(event) => setOutline(Number(event.target.value))}
+                  className="mt-1 w-full accent-primary"
+                  aria-label={t('흰 스티커 외곽선 두께', 'White sticker border width')}
+                />
+                <p className="mt-1 text-[10px] leading-relaxed text-sub">{t('모든 컷에 똑같이 적용돼요.', 'Applies to every cut.')}</p>
+              </div>
+            ) : null}
           </section>
 
-          <section className="card-flat space-y-1.5 p-4 text-[11px] leading-relaxed text-sub">
+          <section className="card-flat order-4 min-w-0 space-y-1.5 p-4 text-[11px] leading-relaxed text-sub lg:order-none lg:col-start-2 lg:row-start-3">
             <p><strong className="text-ink">{t('사진과 영상은 서버로 보내지 않아요.', 'Photos & videos never leave your device.')}</strong> {t('누끼·글자·외곽선·APNG/GIF 인코딩을 모두 이 브라우저 안에서 계산하고, 내려받는 순간에도 업로드가 없어요.', 'Cutout, lettering, borders, and APNG/GIF encoding are computed entirely in your browser.')}</p>
             <p>{t('동영상은 1~3초 내외의 클립에서 12프레임을 추출하여 가장 자연스러운 카톡 움티로 완성됩니다.', 'Short 1-3s video clips are converted into smooth 12-frame Kakao animated stickers.')}</p>
           </section>
-        </div>
+
+          {/* 다음 동선 — 사진 누끼로 끝내지 않고 다른 팩·가격으로 이어진다. */}
+          <section className="card order-5 min-w-0 p-4 lg:order-none lg:col-start-2 lg:row-start-4">
+            <h2 className="text-sm font-black">{t('다음에 해 볼 수 있어요', 'What you can do next')}</h2>
+            <div className="mt-2 grid gap-1.5 text-[12px] font-bold">
+              <Link href={lp('/studio/upload')} className="flex items-center justify-between rounded-xl border border-line bg-white px-3 py-2.5 text-ink transition hover:border-primary/40 hover:text-primary-dark">
+                <span>{t('AI로 12컷 표정 팩 만들기', 'Make a 12-cut AI expression pack')}</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+              <Link href={lp('/pets')} className="flex items-center justify-between rounded-xl border border-line bg-white px-3 py-2.5 text-ink transition hover:border-primary/40 hover:text-primary-dark">
+                <span>{t('반려동물 집사 밈 팩 보기', 'See the pet butler pack')}</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+              <Link href={lp('/pricing')} className="flex items-center justify-between rounded-xl border border-line bg-white px-3 py-2.5 text-ink transition hover:border-primary/40 hover:text-primary-dark">
+                <span>{t('가격·잠금 해제 안내', 'Pricing & unlock')}</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          </section>
       </div>
     </div>
   );

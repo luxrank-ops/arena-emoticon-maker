@@ -25,8 +25,8 @@ import { curationTitleForSize } from '@/lib/pack-title';
 import type { Locale } from '@/lib/i18n/locale';
 import { buildCharacterSheet } from '@/lib/ai/character-sheet';
 import { defaultLayerOf, formatCuts, packFormatById, type PackFormatId } from '@/lib/pack-formats';
-import { layerFromLine, normalizeLayer, normalizeLayers } from '@/lib/studio/layers';
-import { PREVIEW_PACK_SIZE, PREVIEW_WATERMARK } from '@/lib/trial-policy';
+import { layerFromLine, normalizeLayer, normalizeLayers, type TextLayerStyle } from '@/lib/studio/layers';
+import { PREVIEW_FREE_CUTS, PREVIEW_PACK_SIZE, PREVIEW_WATERMARK } from '@/lib/trial-policy';
 import { SKUS, unlockSkuForPack } from '@/lib/pricing';
 
 
@@ -141,11 +141,12 @@ export async function createPack(
   /** 표정·포즈 프리셋 150종 선택 (컷 수만큼, 중복 없이) */
   presetIds?: number[],
   /**
-   * 무료 12컷 워터마크 미리보기 팩.
-   *  · 크레딧을 차감하지 않고, 첫 팩은 12컷 전체를 저비용(Flash) 렌더로 채운다.
+   * 무료 미리보기 팩 — 크레딧을 차감하지 않는다.
+   *  · 팩은 12컷 구성으로 만들되, 무료로 AI 생성하는 건 앞 PREVIEW_FREE_CUTS(4)컷뿐이다.
+   *  · 나머지 컷은 imageId 없이 두고, 잠금 해제 시 /api/render 의 finalize·일반 렌더가 이어서 그린다.
    *  · 결제(단건 완성권) 전에는 내보내기가 잠긴다 (packExportState).
    */
-  opts: { preview?: boolean; curationPackageId?: string } = {},
+  opts: { preview?: boolean; curationPackageId?: string; textStyle?: TextLayerStyle } = {},
 ) {
   if (opts.preview && size !== PREVIEW_PACK_SIZE) {
     throw new PackError('INVALID_SIZE', `무료 미리보기는 ${PREVIEW_PACK_SIZE}컷 팩으로만 만들 수 있어요.`);
@@ -246,12 +247,17 @@ export async function createPack(
     const cut = packFormat ? packFormat.cuts.find((item) => `fmt-${packFormat.id}-${item.id}` === t.id) : undefined;
     const preset = presetList ? presetList[i] : undefined;
     const presetLayer = cut ? defaultLayerOf(cut) : null;
+    // 사용자가 생성 화면에서 고른 글자체가 컷 기본값이 된다(컷마다 편집기에서 다시 바꿀 수 있다).
+    const pickedStyle = opts.textStyle;
+    const baseLayer = preset
+      ? { ...presetTextLayer(preset, locale), text: t.line }
+      : presetLayer
+        ? { ...presetLayer, id: `cut-${cut!.id}` }
+        : layerFromLine(t.line);
     const textLayers = textMode === 'layer'
-      ? preset
-        ? [normalizeLayer({ ...presetTextLayer(preset, locale), text: t.line }, 0)]
-        : presetLayer
-          ? [normalizeLayer({ ...presetLayer, id: `cut-${cut!.id}` }, 0)]
-          : (() => { const layer = layerFromLine(t.line); return layer ? [layer] : []; })()
+      ? baseLayer
+        ? [normalizeLayer(pickedStyle ? { ...baseLayer, style: pickedStyle } : baseLayer, 0)]
+        : []
       : undefined;
     return {
       id: uid('frm'),
@@ -298,6 +304,7 @@ export async function createPack(
     ...(packFormat ? { format: packFormat.id } : {}),
     ...(curationPackage ? { curationPackageId: curationPackage.id } : {}),
     textMode,
+    ...(opts.textStyle ? { textStyle: opts.textStyle } : {}),
     designSheet: buildCharacterSheet({
       tone: sheet.tone,
       subjectKind: sheet.subjectKind ?? 'person',
@@ -322,7 +329,7 @@ export async function createPack(
     renderer: 'ai',
     creditsSpent: opts.preview || unlimited ? 0 : size,
     createdAt: new Date().toISOString(),
-    ...(opts.preview ? { preview: { watermark: PREVIEW_WATERMARK, cuts: PREVIEW_PACK_SIZE, model: 'flash' as const } } : {}),
+    ...(opts.preview ? { preview: { watermark: PREVIEW_WATERMARK, cuts: PREVIEW_PACK_SIZE, sampleCuts: PREVIEW_FREE_CUTS, model: 'flash' as const } } : {}),
     frames,
     // 얼굴 프로필이 파기된 뒤에도 이 팩을 계속 그릴 수 있게 비식별 스냅샷을 고정한다
     identity: {
@@ -337,7 +344,7 @@ export async function createPack(
     const account = db.users.find((user) => user.id === userId);
     if (!account) throw new PackError('USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
     if (!opts.preview && !unlimited) {
-      if (account.credits < size) throw new PackError('QUOTA_EXCEEDED', '기존 보유 잔액이 부족합니다. 신규 충전은 종료했으며 무료 12컷 미리보기에서 지정 팩을 확인할 수 있습니다.');
+      if (account.credits < size) throw new PackError('QUOTA_EXCEEDED', '기존 보유 잔액이 부족합니다. 신규 충전은 종료했으며 무료 4컷 미리보기에서 지정 팩을 확인할 수 있습니다.');
       account.credits -= size;
       db.credits.push({ id: uid('cr'), userId, delta: -size, reason: 'GENERATION', refType: 'pack', refId: packId, balanceAfter: account.credits, createdAt: new Date().toISOString() });
     }
@@ -432,6 +439,27 @@ export interface PackExportState {
   reason: 'paywall' | 'plan' | 'unlocked' | 'legacy';
 }
 
+// ── 무료 미리보기 4컷 / 잠금 컷 ────────────────────────
+/** 무료 미리보기에서 실제로 그리는 컷 수 (팩 전체 컷 수를 넘지 않는다) */
+export function previewSampleCuts(pack: Pick<Pack, 'preview' | 'frames'>): number {
+  if (!pack.preview) return pack.frames.length;
+  const sample = pack.preview.sampleCuts ?? pack.preview.cuts;
+  return Math.min(pack.frames.length, Math.max(1, sample));
+}
+
+/**
+ * 이 컷이 아직 "결제 후에 그리는" 잠금 컷인가.
+ *  · 무료 미리보기 팩이 아직 잠겨 있을 때, 앞 sampleCuts 컷을 벗어난 컷은 이미지를 만들지 않는다(원가 방어).
+ *  · 잠금 해제(unlockedAt) 후에는 모든 컷을 이어서 그려 12컷을 완성한다.
+ */
+export function previewFrameLocked(
+  pack: Pick<Pack, 'preview' | 'unlockedAt' | 'frames'>,
+  frame: Pick<Frame, 'index'>,
+): boolean {
+  if (!pack.preview || pack.unlockedAt) return false;
+  return frame.index >= previewSampleCuts(pack);
+}
+
 /**
  * 팩 내보내기 권한 판정 (서버·클라이언트 공용 규칙).
  *  · 관리자·검증된 플레이 구매자·유료 등급(Creator Pro/Plus)은 모든 팩을 연다.
@@ -490,6 +518,7 @@ export async function getPackView(userId: string, packId: string, viewer?: Viewe
       .sort((a, b) => a.index - b.index)
       .map((f) => ({
         ...f,
+        finalizedAt: f.imageId ? f.finalizedAt ?? f.hiResAt : undefined,
         spec: specFromIdentity(identity, f),
         ready: pack.renderer === 'ai' ? !!f.imageId : f.readyAt <= now,
       }));

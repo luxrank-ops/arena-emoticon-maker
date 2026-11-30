@@ -36,13 +36,13 @@ export async function generateMetadata(): Promise<Metadata> {
 const PERKS_KO = [
   { emoji: '🎁', title: '12컷 팩 완성권 1회 무료', body: '출시 후 7일 안에 쓰면 12컷 팩 하나를 무료로 잠금 해제 (선착순 500명)' },
   { emoji: '⚡', title: '출시 당일 우선 입장', body: '남들보다 먼저 만들고 팀 단톡방에 제일 먼저 뿌리기' },
-  { emoji: '💌', title: '친구와 미리보기 공유', body: '각자 무료 12컷 워터마크 미리보기로 시작 · 신규 크레딧 적립 없음' },
+  { emoji: '💌', title: '친구와 미리보기 공유', body: '각자 무료 4컷 워터마크 미리보기로 시작 · 신규 크레딧 적립 없음' },
 ];
 
 const PERKS_EN = [
   { emoji: '🎁', title: 'One free 12-cut pack', body: 'Unlock one 12-cut pack free within 7 days of launch (first 500)' },
   { emoji: '⚡', title: 'Launch-day priority', body: 'Create before anyone else and drop it in the group chat first' },
-  { emoji: '💌', title: 'Share with friends', body: 'Start with a free 12-cut watermarked preview each · no new credit rewards' },
+  { emoji: '💌', title: 'Share with friends', body: 'Start with a one-time free 4-cut watermarked preview each · no new credit rewards' },
 ];
 
 export default async function WaitlistPage() {
@@ -61,8 +61,8 @@ export default async function WaitlistPage() {
         <p className="mt-3 break-keep text-sm leading-relaxed text-sub">
           {tr(
             locale,
-            '셀카 1장 올리면 12컷 이모티콘을 3분 만에. 12컷 전체를 무료로 먼저 보고, 마음에 드는 팩만 잠금 해제하세요.',
-            'Upload one selfie and get a 12-cut pack in 3 minutes. Preview all 12 cuts free, then unlock only the pack you love.',
+            '셀카 1장 올리면 12컷 이모티콘을 3분 만에. 무료 4컷을 먼저 보고, 마음에 드는 팩만 잠금 해제하세요.',
+            'Upload one selfie and get a 12-cut pack in 3 minutes. See 4 cuts free first, then unlock only the pack you love.',
           )}
         </p>
         <PhotoStickerRow
@@ -86,9 +86,9 @@ export default async function WaitlistPage() {
           ))}
         </div>
         <p className="mt-6 text-xs text-sub">
-          {tr(locale, '출시 전에도 12컷 미리보기가 열려 있어요 →', 'The free 12-cut preview is already open →')}{' '}
+          {tr(locale, '출시 전에도 무료 4컷 미리보기가 열려 있어요 →', 'The free 4-cut preview is already open →')}{' '}
           <Link href={localizedPath(locale, '/studio/upload')} className="font-bold text-coralink underline">
-            {tr(locale, '지금 무료로 12컷 보기', 'Preview 12 cuts free')}
+            {tr(locale, '지금 무료로 4컷 보기', 'Preview 4 cuts free')}
           </Link>
         </p>
       </div>

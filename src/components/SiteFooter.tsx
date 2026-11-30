@@ -10,6 +10,9 @@ export async function SiteFooter() {
   const links = [
     { href: '/waitlist', ko: '사전예약', en: 'Pre-register' },
     { href: '/invite', ko: '친구 초대', en: 'Invite' },
+    // 채널 랜딩 — 사이트 어느 페이지에서든 닿게 두어 /team · /couple 이 고아 페이지가 되지 않게 한다.
+    { href: '/couple', ko: '커플 이모티콘', en: 'Couple packs' },
+    { href: '/team', ko: '팀 단톡 이모티콘', en: 'Team chat packs' },
     { href: '/privacy', ko: '개인정보처리방침', en: 'Privacy' },
     { href: '/terms', ko: '이용약관', en: 'Terms' },
     { href: '/refund', ko: '환불 정책', en: 'Refunds' },
@@ -35,7 +38,7 @@ export async function SiteFooter() {
             <span className="h-1.5 w-1.5 rounded-full bg-primary/70" />
             {tr(locale, '구글 플레이 앱 출시 준비 중', 'Google Play app coming soon')}
           </span>
-          <a href="mailto:luxrank@gmail.com" className="btn-ghost !px-4 !py-2">{tr(locale, '앱 문의 메일', 'Email app support')}</a>
+          <a href={`mailto:${BUSINESS.email}`} className="btn-ghost !px-4 !py-2">{tr(locale, '앱 문의 메일', 'Email app support')}</a>
         </div>
         <p className="max-w-3xl text-xs leading-relaxed text-sub">
           {tr(

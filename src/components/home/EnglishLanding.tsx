@@ -6,7 +6,7 @@ import { Sticker } from '@/components/Sticker';
 import { DEFAULT_PALETTE, DEFAULT_SIGNATURE } from '@/lib/art/sticker';
 import type { Emotion, StickerSpec } from '@/lib/types';
 
-/** 히어로 6컷 — 전부 실사 사진 누끼 컷(반려동물·커플·팀·셀카). */
+/** 히어로 6컷 — 전부 실사 사진 스티커(반려동물은 원본 배경 프레임, 커플·팀·셀카는 누끼). */
 const heroCuts: { src: string; emotion: Emotion }[] = [
   { src: HERO_PHOTO_CUTS[0].src, emotion: 'love' },
   { src: HERO_PHOTO_CUTS[1].src, emotion: 'laugh' },
@@ -135,20 +135,20 @@ export function EnglishLanding({ aiEnabled = true }: { aiEnabled?: boolean }) {
           <p className="eyebrow text-coralink">KILLER THEMES · 12 CUTS</p>
           <h2 id="en-killer" className="h2 mt-2">The two packs people make most</h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-sub">
-            Preview all twelve cuts with a watermark for free. Unlock only the pack you love — ₩5,900 per pack (duo ₩7,900 · pet ₩6,900).
+            Preview four cuts with a watermark once per account, then complete that same 12-cut pack. Unlock only the pack you love — ₩5,900 per pack (duo ₩7,900 · pet ₩6,900).
           </p>
           <div className="mt-6 grid gap-3 md:grid-cols-2">
             <Link href="/en/studio/upload?format=duo-chemi" className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-pop">
               <span className="text-3xl" aria-hidden="true">💞</span>
               <h3 className="mt-2 text-lg font-black">Duo chemistry pack</h3>
               <p className="mt-1 text-sm leading-relaxed text-sub">Two photos, twelve couple and group-chat cuts — chi-maek after work, overtime rescue, sulking vs soothing.</p>
-              <span className="mt-4 text-sm font-black text-coralink group-hover:underline">Preview 12 cuts →</span>
+              <span className="mt-4 text-sm font-black text-coralink group-hover:underline">Preview 4 cuts →</span>
             </Link>
             <Link href="/en/studio/upload?format=pet-meme&subject=pet" className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-pop">
               <span className="text-3xl" aria-hidden="true">🐾</span>
               <h3 className="mt-2 text-lg font-black">Pet butler meme pack</h3>
               <p className="mt-1 text-sm leading-relaxed text-sub">One dog or cat photo, twelve butler memes — give me a treat, walk time, feed me, who farted.</p>
-              <span className="mt-4 text-sm font-black text-coralink group-hover:underline">Preview 12 cuts →</span>
+              <span className="mt-4 text-sm font-black text-coralink group-hover:underline">Preview 4 cuts →</span>
             </Link>
           </div>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">

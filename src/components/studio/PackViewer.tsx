@@ -9,6 +9,7 @@ import { ConsistencyNotice } from '@/components/studio/ConsistencyNotice';
 import { FrameBottomSheet } from '@/components/studio/FrameBottomSheet';
 import { compressPhotoFile, loadPhoto, renderImage, runLimited, savePhoto } from '@/lib/studio/photo';
 import { downloadBlob, exportKakaoPackZip, exportPackZip, renderComboPreview, renderPngBlob } from '@/lib/export';
+import { CUTOUT_DEFAULT_OUTLINE } from '@/lib/studio/photo-cutout';
 import { formatKstDateTime } from '@/lib/time';
 import { formatBytes, KAKAO_RULES, type PackValidation } from '@/lib/packager';
 import { packFormatById } from '@/lib/pack-formats';
@@ -72,6 +73,16 @@ export function PackViewer({
   const [sheetNotice, setSheetNotice] = useState<string | null>(null);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [outline, setOutline] = useState(4);
+  /**
+   * 반려동물 실사(photo-sticker) 팩 — 털 잔털을 정리한 다이컷 스티커(굵은 흰 테두리 + 얇은 회색 윤곽)로
+   * 내보낸다. 2026-11-27 에는 누끼 품질이 거칠어 원본 배경 프레임으로 돌렸지만,
+   * 11-29 사용자 피드백(레퍼런스 "누끼 효과만 이정도 좋아")으로 다이컷 누끼를 기본으로 되돌렸다.
+   */
+  const petDieCut = (initialPack.subjectKind ?? 'person') === 'pet' && initialPack.tone === 'photo-sticker';
+  /** 내보내기 공통 옵션 — 반려동물은 다이컷 테두리 두께를 기본값(7)으로 쓴다. */
+  const frameOpts = petDieCut
+    ? { outline: CUTOUT_DEFAULT_OUTLINE, dieCut: true }
+    : { outline };
   const [kakaoMotion, setKakaoMotion] = useState<MotionId | 'none'>('none');
   const [kakaoAnim, setKakaoAnim] = useState<'apng' | 'gif'>('apng');
   const [secondPreview, setSecondPreview] = useState<string | null>(null);
@@ -82,6 +93,10 @@ export function PackViewer({
   const packTitle = packDisplayTitle(initialPack, locale);
   const unlocked = exportState?.unlocked ?? !watermark;
   const locked = !unlocked;
+  /** 무료로 그리는 컷 수 — 앞 4컷(2×2). 나머지는 잠금 해제 후 이어서 그린다. */
+  const previewSampleCount = initialPack.preview ? Math.min(total, initialPack.preview.sampleCuts ?? initialPack.preview.cuts) : total;
+  /** 아직 결제 전인 미리보기 팩 — 잠금 컷은 AI 생성을 요청하지 않는다(원가 방어). */
+  const previewLocked = locked && !!initialPack.preview;
   const lockWatermark = initialPack.preview?.watermark ?? PREVIEW_WATERMARK;
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -93,11 +108,13 @@ export function PackViewer({
   const closeSheet = useCallback(() => { setSelectedId(null); setShareLink(null); }, []);
 
   // AI 컷 생성: 아직 이미지가 없는 컷만 3개씩 병렬로 만든다 (사진은 이 탭의 임시 보관본)
+  //  · 무료 미리보기 팩은 앞 4컷만 그린다 — 5~12번째 컷은 잠금 해제(unlocked) 뒤에 이어서 그린다.
   useEffect(() => {
     // Read browser-only photo links after hydration, including already completed packs.
     if (formatInfo?.needsSecondPhoto) setSecondPreview(loadPhoto(duoScope));
     if (!aiPack || previewBatchRef.current || (initialPack.preview && unlocked)) return;
-    const missing = frames.filter((f) => !f.spec.imageUrl && !genErrors[f.id]).map((f) => f.id);
+    const missing = frames.filter((f) => !f.spec.imageUrl && !genErrors[f.id])
+      .filter((f) => !(previewLocked && f.index >= previewSampleCount)).map((f) => f.id);
     if (missing.length === 0) return;
     const photo = loadPhoto(`pack:${initialPack.id}`);
     if (!photo) {
@@ -210,6 +227,13 @@ export function PackViewer({
   const done = ready >= total;
   const finalCount = frames.filter((frame) => frame.finalizedAt).length;
   const finalComplete = !initialPack.preview || locked || finalCount === total;
+  /** 잠금(미리보기) 상태에서는 무료 4컷 기준으로 진행률을 보여 준다. */
+  const previewTotal = Math.min(total, previewSampleCount);
+  const previewReady = visible.filter((f) => f.ready && f.index < previewSampleCount).length;
+  const lockedCutCount = Math.max(0, total - previewTotal);
+  const displayReady = previewLocked ? previewReady : ready;
+  const displayTotal = previewLocked ? previewTotal : total;
+  const displayDone = previewLocked ? previewReady >= previewTotal : done;
   const selectedFrame = visible.find((frame) => frame.id === selectedId && frame.ready) ?? null;
 
   async function downloadOne(f: FrameView) {
@@ -217,7 +241,7 @@ export function PackViewer({
     setActionBusy('download');
     setSheetNotice(null);
     try {
-      const blob = await renderPngBlob(f.spec, { watermark, outline });
+      const blob = await renderPngBlob(f.spec, { watermark, ...frameOpts });
       downloadBlob(blob, `${initialPack.id}-${f.index + 1}-${f.label}.png`);
       setSheetNotice(t('PNG를 기기에 저장했어요.', 'Saved the PNG to your device.'));
     } catch {
@@ -232,7 +256,7 @@ export function PackViewer({
     setSheetNotice(null);
     setShareLink(null);
     try {
-      const blob = await renderPngBlob(f.spec, { watermark: watermark || !!(initialPack.preview && !f.finalizedAt), watermarkText: lockWatermark });
+      const blob = await renderPngBlob(f.spec, { watermark: watermark || !!(initialPack.preview && !f.finalizedAt), watermarkText: lockWatermark, ...frameOpts });
       const filename = `${initialPack.id}-${f.index + 1}-${f.label}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
       const title = t(`이모티학 ${f.label} 이모티콘`, `EmotiHak ${f.label} sticker`);
@@ -345,7 +369,7 @@ export function PackViewer({
       const items = visible
         .filter((f) => f.ready)
         .map((f) => ({ spec: f.spec, filename: `${String(f.index + 1).padStart(2, '0')}-${f.label}` }));
-      const blob = await exportPackZip(items, { watermark, watermarkText: lockWatermark, outline });
+      const blob = await exportPackZip(items, { watermark, watermarkText: lockWatermark, ...frameOpts });
       downloadBlob(blob, `emotihak-${initialPack.id}.zip`);
       setNotice(t(`${items.length}컷을 ZIP으로 내려받았어요.`, `Downloaded ${items.length} cuts as a ZIP file.`));
     } finally {
@@ -401,7 +425,7 @@ export function PackViewer({
       const result = await exportKakaoPackZip(items, {
         watermark,
         watermarkText: lockWatermark,
-        outline,
+        ...frameOpts,
         motion: kakaoMotion,
         animationFormat: kakaoAnim,
         ...(reviewSheet ? { reviewSheet: { concept: reviewSheet.concept, titles: reviewSheet.titles, hashtags: reviewSheet.hashtags, checklist: reviewSheet.checklist, cutCount: reviewSheet.cutCount } } : {}),
@@ -432,25 +456,36 @@ export function PackViewer({
               {initialPack.creditsSpent > 0 ? t(`${initialPack.size}컷 · 기존 잔액 ${initialPack.creditsSpent} 사용`, `${initialPack.size} cuts · ${initialPack.creditsSpent} legacy credits used`) : t(`${initialPack.size}컷 · 지정 팩`, `${initialPack.size} cuts · specific pack`)}{' '}·{' '}
               {formatKstDateTime(initialPack.createdAt)}
             </p>
+            {petDieCut ? (
+              <p className="mt-1 text-[10.5px] font-bold leading-relaxed text-sub">
+                {t(
+                  '반려동물 컷은 털 잔털을 정리해 굵은 흰 테두리 스티커(다이컷)로 저장해요. 바탕은 투명해서 카톡 어디에나 붙어요.',
+                  'Pet cuts are cleaned up and saved as die-cut stickers with a thick white border on a transparent background.',
+                )}
+              </p>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             <span
               className={clsx(
                 'chip',
-                done ? '!border-mint/60 !bg-mint/10 !text-ink' : '!border-coral/50 !bg-coral/10 !text-coralink',
+                displayDone ? '!border-mint/60 !bg-mint/10 !text-ink' : '!border-coral/50 !bg-coral/10 !text-coralink',
               )}
             >
-              {done ? t('● 생성 완료', '● Complete') : t('● 생성 중', '● Generating')}
+              {displayDone ? t('● 생성 완료', '● Complete') : t('● 생성 중', '● Generating')}
             </span>
+            {previewLocked && lockedCutCount > 0 ? (
+              <span className="chip !border-line !bg-cream !text-sub">{t(`🔒 ${lockedCutCount}컷 잠금`, `🔒 ${lockedCutCount} locked`)}</span>
+            ) : null}
             <span className="text-sm font-black">
-              {ready}/{total}
+              {displayReady}/{displayTotal}
             </span>
           </div>
         </div>
         <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-line/70">
           <div
             className="h-full rounded-full bg-coral transition-[width] duration-500"
-            style={{ width: `${Math.round((ready / total) * 100)}%` }}
+            style={{ width: `${Math.round((displayReady / Math.max(1, displayTotal)) * 100)}%` }}
           />
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -487,9 +522,9 @@ export function PackViewer({
         <section id="unlock" className="card overflow-hidden scroll-mt-24 border-2 border-primary/40 p-0">
           <div className="bg-primary/10 px-5 py-4">
             <p className="text-xs font-black uppercase tracking-widest text-primary-dark">LOCKED PREVIEW</p>
-            <h2 className="mt-1 text-xl font-black break-keep">{t(`${ready}/${total}컷 워터마크 미리보기`, `${ready}/${total} watermarked preview cuts`)}</h2>
+            <h2 className="mt-1 text-xl font-black break-keep">{t(`무료 ${previewTotal}컷 미리보기 — 잠금 해제하면 ${total}컷 완성`, `Free ${previewTotal}-cut preview — unlock to get all ${total}`)}</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-sub">
-              {t(TRIAL_MESSAGES.lockedExport, 'This pack is a preview. Unlock it to download high-resolution, transparent PNGs and the ZIP.')}
+              {previewTotal === 4 ? t(TRIAL_MESSAGES.lockedExport, 'The four cuts you see are a watermarked preview. Unlock to draw the remaining cuts and download all stickers in high resolution.') : t('이 팩의 미리보기는 워터마크가 포함됩니다. 그 팩을 1회 결제하면 지정한 12컷을 고화질로 완성하고 저장할 수 있어요.', 'These preview cuts are watermarked. Pay once to complete and save this specified 12-cut pack at full quality.')}
             </p>
           </div>
           <div className="p-5">
@@ -505,7 +540,7 @@ export function PackViewer({
               <p className="text-2xl font-black">{(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}<span className="text-sm font-bold text-sub">원</span></p>
             </div>
             <ul className="mt-3 grid gap-1.5 text-[12px] leading-relaxed text-ink/80 sm:grid-cols-2">
-              <li>· {t('12컷 고화질 · 투명 PNG', '12 high-resolution transparent PNGs')}</li>
+              <li>· {lockedCutCount > 0 ? t(`나머지 ${lockedCutCount}컷을 이어서 그려 ${total}컷 전체 완성`, `The remaining ${lockedCutCount} cuts are drawn to finish all ${total}`) : t('지정한 12컷 모두 고화질 완성', 'Full-quality completion of all 12 specified cuts')}</li>
               <li>· {t('워터마크 제거', 'No watermark')}</li>
               <li>· {t('투명 PNG 12개 ZIP', 'ZIP of 12 transparent PNGs')}</li>
               <li>· {t('최초 고화질 완성 포함 · 무제한 생성 아님', 'Initial full-quality completion · not unlimited generation')}</li>
@@ -514,15 +549,15 @@ export function PackViewer({
               <CheckoutButton
                 sku={exportState?.unlockSku ?? 'pack-unlock-single'}
                 packId={initialPack.id}
-                disabled={!checkoutReady || !done || total !== 12}
-                label={checkoutReady && done && total === 12
+                disabled={!checkoutReady || !displayDone || total !== 12}
+                label={checkoutReady && displayDone && total === 12
                   ? t(`${(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}원으로 잠금 해제`, `Unlock for ₩${(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}`)
-                  : t(done ? '결제 준비 중' : '12컷 미리보기 완료 후 구매', done ? 'Payment preparing' : 'Complete the 12-cut preview first')}
+                  : t(displayDone ? '결제 준비 중' : '미리보기 완료 후 구매', displayDone ? 'Payment preparing' : 'Complete the preview first')}
                 className="btn-primary w-full !py-4 text-base"
               />
             </div>
             <p className="mt-2 text-center text-[10px] leading-relaxed text-sub">
-              {t('결제 즉시 이 팩 전체가 열리고, 12컷을 고화질로 다시 그립니다. 디지털 콘텐츠 사용 시작 후에는 청약철회가 제한될 수 있어요.', 'The whole pack opens right after payment and all cuts are re-rendered at full quality. Digital content usage limits cancellation.')}
+              {t('승인 확인 후 팩 화면에서 나머지 컷 생성과 미리보기 컷의 고화질 완성을 진행합니다. 같은 원본 사진이 필요할 수 있어요. 제공이 시작된 부분의 청약철회는 법령상 제한될 수 있으며 미제공·하자 등 권리는 별도입니다.', 'After approval, open this pack to generate the remaining cuts and complete preview cuts at full quality. You may need the same original photos. Statutory rights for undelivered or defective content remain.')}
             </p>
             {formatInfo?.needsSecondPhoto ? (
               <p className="mt-1 text-center text-[10px] font-bold text-coralink">{t('2인 케미 팩 완성권 7,900원이 적용됩니다.', 'The duo chemistry unlock (₩7,900) applies.')}</p>
@@ -540,7 +575,7 @@ export function PackViewer({
             <div className="min-w-0">
               <p className="text-sm font-black">🎁 {t('친구에게 미리보기 공유', 'Share the preview with a friend')}</p>
               <p className="mt-1 text-[11px] leading-relaxed text-sub">
-                {t('친구도 12컷 워터마크 미리보기로 시작할 수 있어요. 신규 초대 크레딧 보상은 종료했으며 기존 적립분은 유지됩니다.', 'Friends can start with a free 12-cut watermarked preview. New referral credit rewards have ended; past rewards remain yours.')}
+                {t('친구도 계정당 1회 무료 4컷 워터마크 미리보기로 시작할 수 있어요. 신규 초대 크레딧 보상은 종료했으며 기존 적립분은 유지됩니다.', 'Friends can start with a one-time free 4-cut watermarked preview. New referral credit rewards have ended; past rewards remain yours.')}
               </p>
             </div>
             <button type="button" onClick={() => void copyInvite()} className="btn-ghost min-h-11 shrink-0 !px-4 !py-2 text-xs">{t('초대 링크 복사', 'Copy invite link')}</button>
@@ -689,23 +724,33 @@ export function PackViewer({
       ) : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-        {visible.map((f) => (
+        {visible.map((f) => {
+          const frameLocked = previewLocked && f.index >= previewSampleCount;
+          return (
           <article
             key={f.id}
-            className={clsx('card overflow-hidden p-0 transition hover:shadow-pop', f.ready ? 'motion-safe:animate-grid-in' : 'opacity-60')}
+            className={clsx('card overflow-hidden p-0 transition', f.ready ? 'hover:shadow-pop motion-safe:animate-grid-in' : 'opacity-60', frameLocked ? 'border-dashed' : '')}
             style={f.ready ? { animationDelay: `${Math.min(f.index, 15) * 50}ms` } : undefined}
           >
             <button
               type="button"
-              disabled={!f.ready}
-              aria-haspopup="dialog"
-              aria-label={locked
-                ? t(`${f.label} 미리보기 (잠김)`, `${f.label} preview (locked)`)
-                : f.ready ? t(`${f.label} 컷 관리하기`, `Manage ${f.label} sticker`) : t(`${f.label} 컷 생성 중`, `${f.label} sticker is generating`)}
-              onClick={() => { setSelectedId(f.id); setSheetNotice(null); setShareLink(null); }}
-              className="group flex h-full w-full flex-col text-left disabled:cursor-wait"
+              disabled={!f.ready && !frameLocked}
+              aria-haspopup={frameLocked ? undefined : 'dialog'}
+              aria-label={frameLocked
+                ? t(`${f.label} 컷 — 잠금 해제 후 완성`, `${f.label} sticker, drawn after unlock`)
+                : locked
+                  ? t(`${f.label} 미리보기 (잠김)`, `${f.label} preview (locked)`)
+                  : f.ready ? t(`${f.label} 컷 관리하기`, `Manage ${f.label} sticker`) : t(`${f.label} 컷 생성 중`, `${f.label} sticker is generating`)}
+              onClick={() => {
+                if (frameLocked) {
+                  document.getElementById('unlock')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  return;
+                }
+                setSelectedId(f.id); setSheetNotice(null); setShareLink(null);
+              }}
+              className={clsx('group flex h-full w-full flex-col text-left', !f.ready && !frameLocked && 'disabled:cursor-wait')}
             >
-              <div className={clsx('relative w-full p-2', f.spec.background === 'transparent' ? 'checker' : 'bg-cream')}>
+              <div className={clsx('relative w-full p-2', f.ready && f.spec.background === 'transparent' ? 'checker' : 'bg-cream')}>
                 {f.ready ? (
                   <div className="relative">
                     <Sticker spec={f.spec} ariaLabel={t(`${f.label} 컷`, `${f.label} sticker`)} />
@@ -722,6 +767,14 @@ export function PackViewer({
                       </div>
                     ) : null}
                   </div>
+                ) : frameLocked ? (
+                  <div className="grid aspect-square place-items-center rounded-xl border-2 border-dashed border-line bg-cream p-2 text-center">
+                    <div>
+                      <p className="text-lg leading-none" aria-hidden="true">🔒</p>
+                      <p className="mt-1.5 text-[11px] font-black leading-tight text-ink">{t('잠금 해제 후 완성', 'Drawn after unlock')}</p>
+                      <p className="mt-1 text-[10px] leading-tight text-sub">{t(`${total}컷 중 ${f.index + 1}번째`, `Cut ${f.index + 1} of ${total}`)}</p>
+                    </div>
+                  </div>
                 ) : (
                   <div className="grid aspect-square place-items-center rounded-xl bg-[length:200%_100%] bg-gradient-to-r from-line/20 via-line/50 to-line/20 animate-shimmer">
                     <span className="text-[11px] font-bold text-sub">{t('생성 중…', 'Generating…')}</span>
@@ -733,12 +786,15 @@ export function PackViewer({
                 <p className="truncate text-[13px] font-black">{f.label}</p>
                 <p className="mt-0.5 truncate text-[11px] text-sub">“{f.line}”</p>
                 <span className="mt-2 flex min-h-12 w-full items-center justify-center gap-1 rounded-xl border border-line bg-paper px-2 py-2 text-center text-xs font-semibold transition group-hover:border-primary group-hover:bg-primary/5 group-hover:text-primary-dark">
-                  {locked ? t('미리보기 · 공유', 'Preview · share') : f.ready ? t('관리하기', 'Manage') : t('생성 중…', 'Generating…')}{f.ready ? <span aria-hidden="true">↑</span> : null}
+                  {frameLocked
+                    ? t('잠금 해제하고 보기', 'Unlock to see')
+                    : locked ? t('미리보기 · 공유', 'Preview · share') : f.ready ? t('관리하기', 'Manage') : t('생성 중…', 'Generating…')}{f.ready && !frameLocked ? <span aria-hidden="true">↑</span> : null}
                 </span>
               </div>
             </button>
           </article>
-        ))}
+          );
+        })}
       </div>
 
       <div className={locale === 'en' || locked ? 'hidden' : 'card p-5'}>
@@ -776,9 +832,9 @@ export function PackViewer({
             {kakaoBusy ? '패키징 중…' : '카카오 규격 ZIP 내려받기'}
           </button>
           {!kakao.packaging ? (
-            <Link href="/pricing" className="chip !border-coral/50 !bg-coral/10 !text-coralink">
-              Studio 플랜에서 사용 가능
-            </Link>
+            <a href="#unlock" className="chip !border-coral/50 !bg-coral/10 !text-coralink">
+              잠금 해제하면 카카오 ZIP까지 받아요
+            </a>
           ) : null}
           {kakao.packaging && !kakao.validation.ok ? (
             <span className="text-[11px] leading-relaxed text-sub">
@@ -803,8 +859,8 @@ export function PackViewer({
       <div className="rounded-2xl border-2 border-dashed border-line p-4 text-center text-xs leading-relaxed text-sub">
         {locale === 'en' ? <>Share the exported PNG or GIF in chats just like a photo.<br />Every caption remains editable before you download and share.</> : <>
         카톡에서는 내보낸 PNG/GIF를 사진처럼 보내면 됩니다. <br />
-        <strong className="text-ink">Studio 플랜</strong>은 카카오 제안 규격(멈춘 32컷·움직이는 24컷, 360×360, 개당 150KB) 자동 압축·검증·패키징까지
-        자동으로 해드려요.
+        <strong className="text-ink">잠금 해제한 팩</strong>은 카카오 제안 규격(멈춘 32컷·움직이는 24컷, 360×360, 개당 150KB)
+        자동 압축·검증·패키징까지 한 번에 해드려요.
         </>}
       </div>
 

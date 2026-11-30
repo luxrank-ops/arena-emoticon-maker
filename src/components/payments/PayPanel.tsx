@@ -114,7 +114,7 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
     </div>
     {kind === 'unlock' ? <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-sub">
       {packId ? <Link href={`/studio/pack/${packId}`} className="mb-2 block font-black text-primary-dark underline">대상 팩: {packTitle || packId} · 12컷</Link> : null}
-      <strong className="text-ink">이 주문에 지정된 12컷 팩 1개</strong>를 완성합니다. 고화질 생성·워터마크 제거·투명 PNG/ZIP 저장이 포함됩니다. 다른 팩에 쓸 잔액·포인트·크레딧을 지급하지 않으며 자동 갱신되지 않습니다.
+      <strong className="text-ink">이 주문에 지정된 12컷 팩 1개</strong>를 완성합니다. 무료로 확인한 4컷의 고화질 완성과 나머지 8컷 생성·워터마크 제거·투명 PNG/ZIP 저장이 포함됩니다(기존 12컷 미리보기 팩은 그 12컷의 고화질 완성). 다른 팩에 쓸 잔액·포인트·크레딧을 지급하지 않으며 자동 갱신되지 않습니다.
     </div> : null}
     {!available ? <p role="status" className="mt-4 text-sm font-bold text-coralink">신규 결제를 진행할 수 없는 주문입니다. 기존 승인 결과는 결제 내역에서 확인·복구하거나 고객센터에 문의해 주세요.</p> : null}
     {available && provider === 'toss' && !twaCreditBlocked ? <><div id="payment-method" className="mt-4" /><div id="payment-agreement" /></> : null}

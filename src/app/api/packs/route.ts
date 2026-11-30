@@ -22,8 +22,10 @@ const schema = z.object({
   presetIds: z.array(z.number().int().min(1).max(150).refine((id) => !!presetById(id), '알 수 없는 프리셋입니다')).max(32).optional(),
   format: z.enum(PACK_FORMAT_IDS).optional(),
   curationPackageId: z.string().refine(isCurationPackageId, '알 수 없는 큐레이션 패키지입니다.').optional(),
-  /** 무료 12컷 워터마크 미리보기 팩 (체험 사용자 전용) */
+  /** 무료 미리보기 팩 (무료로 4컷 생성 → 잠금 해제 시 12컷 완성, 체험 사용자 전용) */
   preview: z.boolean().optional(),
+  /** 대사 글자체 (동글 손글씨·세련된 캘리그라피·예능 밈 굵은체·단정 감성 명조) */
+  textStyle: z.enum(['round', 'brush', 'meme', 'myeongjo']).optional(),
 });
 
 export async function POST(req: Request) {
@@ -35,9 +37,9 @@ export async function POST(req: Request) {
     const access = aiAccess(user);
     const preview = body.preview === true;
     if (preview) {
-      // 무료 미리보기 팩 — 사용자·IP 하루 1팩, 12컷 전체를 워터마크로.
+      // 무료 미리보기 팩 — 계정당 생애 1팩, IP 일일 보조 상한. 팩은 12컷 구성이고 무료로 그리는 건 앞 4컷.
       if (access !== 'trial') return fail('PREVIEW_ONLY', '무료 미리보기는 무료 체험 사용자에게만 제공됩니다.', 403);
-      if (body.size !== 12) return fail('INVALID_SIZE', '무료 미리보기는 12컷으로만 만들 수 있어요.', 422);
+      if (body.size !== 12) return fail('INVALID_SIZE', '무료 미리보기는 12컷 완성팩 구성으로만 만들 수 있어요.', 422);
       await consumeTrialPreviewPack({ userId: user.id, ipHash: trialIpHash(req) });
     } else if (access === 'blocked' && user.credits < body.size) {
       return fail('AI_ADMIN_ONLY', AI_ADMIN_ONLY_MESSAGE, 403);
@@ -49,7 +51,7 @@ export async function POST(req: Request) {
     if (body.presetIds && (body.presetIds.length !== body.size || new Set(body.presetIds).size !== body.size)) return fail('INVALID_PRESET_SELECTION', '프리셋을 컷 수만큼 중복 없이 선택해 주세요.', 422);
     if (body.presetIds && body.comicExpressionIds) return fail('INVALID_PRESET_SELECTION', '코믹 표정과 프리셋은 함께 고를 수 없습니다.', 422);
     if (body.curationPackageId && (body.presetIds || body.comicExpressionIds || body.format)) return fail('INVALID_PRESET_SELECTION', '큐레이션 패키지는 다른 팩 구성과 함께 사용할 수 없습니다.', 422);
-    const pack = await createPack(user.id, body.sheetId, body.size, body.title, isUnlimited(user), body.comicExpressionIds, body.locale, body.format, body.presetIds, { preview, curationPackageId: body.curationPackageId });
+    const pack = await createPack(user.id, body.sheetId, body.size, body.title, isUnlimited(user), body.comicExpressionIds, body.locale, body.format, body.presetIds, { preview, curationPackageId: body.curationPackageId, textStyle: body.textStyle });
     void captureServer('pack_created', user.id, { size: pack.size, cost: pack.creditsSpent });
     // 신규 초대는 적립하지 않고, 과거 기록에 남은 보상 약속만 이행한다.
     if (preview) void rewardReferralForInvitee(user.id).catch(() => undefined);

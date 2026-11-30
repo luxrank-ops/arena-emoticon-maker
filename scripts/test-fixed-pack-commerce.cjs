@@ -153,6 +153,20 @@ async function call(name, body, headers = {}) {
   const pet = await pack({ subjectKind: 'pet' });
   check('pet cannot buy the cheaper person SKU', (await call('checkout', { sku: 'pack-unlock-single', packId: pet.id })).status === 422);
   check('pet and duo use server prices', (await order(pet)).amount === 6900 && (await order(await pack({ format: 'duo-chemi' }))).amount === 7900);
+  const fourPack = await pack({ preview: { cuts: 12, sampleCuts: 4, watermark: 'test' } });
+  await store.withDB((db) => { for (const frame of db.packs.find((item) => item.id === fourPack.id).frames) if (frame.index >= 3) delete frame.imageId; });
+  check('new four-cut sample cannot be purchased before its fourth cut', (await call('checkout', { sku: 'pack-unlock-single', packId: fourPack.id })).status === 422);
+  await store.withDB((db) => { db.packs.find((item) => item.id === fourPack.id).frames[3].imageId = images.newImageId(); });
+  const fourOrder = await order(fourPack);
+  check('completed four-cut sample sells the specified 12-cut output with eight cuts still unrendered', fourOrder.amount === 5900 && await store.withDB((db) => db.packs.find((item) => item.id === fourPack.id).frames.filter((frame) => frame.imageId).length === 4));
+  const oldIncomplete = await pack();
+  await store.withDB((db) => { delete db.packs.find((item) => item.id === oldIncomplete.id).frames[7].imageId; });
+  check('old unmarked twelve-cut previews still require all twelve preview images', (await call('checkout', { sku: 'pack-unlock-single', packId: oldIncomplete.id })).status === 422);
+  const malformedSample = await pack({ preview: { cuts: 12, sampleCuts: 3, watermark: 'test' } });
+  check('a malformed sample count cannot weaken the fixed product contract', (await call('checkout', { sku: 'pack-unlock-single', packId: malformedSample.id })).status === 422);
+  const malformedIndex = await pack();
+  await store.withDB((db) => { db.packs.find((item) => item.id === malformedIndex.id).frames[11].index = 0; });
+  check('duplicate cut indices cannot satisfy sample readiness', (await call('checkout', { sku: 'pack-unlock-single', packId: malformedIndex.id })).status === 422);
   const o = await order();
   check('server ignores posted price/balance/plan', o.amount === 5900 && o.credits === 0 && o.plan === null && o.checkoutVersion === 2);
   check('duplicate order creation returns same pending order', (await call('checkout', { sku: o.sku, packId: o.packId })).data.order.id === o.id);
@@ -241,6 +255,13 @@ async function call(name, body, headers = {}) {
   for (const frame of boughtPack.frames.slice(1)) assert.equal((await call('render', renderBody(frame))).status, 200);
   check('only all 12 successful high-quality cuts mark pack complete', !!await store.withDB((db) => db.packs.find((p) => p.id === o.packId).hiResAt));
 
+  const beforeFour = aiCalls;
+  const lockedFifth = await call('render', renderBody(fourPack.frames[4], { finalize: false, force: true }));
+  check('direct fifth-cut/force requests cannot bypass an unpaid four-cut sample', lockedFifth.data.error?.code === 'PREVIEW_CUT_LOCKED' && aiCalls === beforeFour);
+  await prepare(fourOrder); approved(fourOrder); assert.equal((await confirm(fourOrder)).status, 200);
+  check('purchased four-cut preview completes an unseen twelfth cut with trials closed', (await call('render', renderBody(fourPack.frames[11]))).status === 200 && aiCalls === beforeFour + 1);
+  await store.withDB((db) => { const frame = db.packs.find((item) => item.id === fourPack.id).frames[11]; frame.hiResAt = frame.finalizedAt; delete frame.finalizedAt; });
+  check('main-era per-frame hiResAt is cached without another paid render', (await call('render', renderBody(fourPack.frames[11]))).status === 200 && aiCalls === beforeFour + 1);
   const packLibrary = loadTs(path.join(root, 'src/lib/packs.ts'));
   check('a purchased FREE account gets watermark-free output', !(await packLibrary.getPackView('buyer', o.packId)).watermark);
   const credits = loadTs(path.join(root, 'src/lib/credits.ts'));
@@ -311,7 +332,7 @@ async function call(name, body, headers = {}) {
   await store.withDB((db) => { db.users.find((user) => user.id === 'buyer').credits = 12; });
   for (let i = 0; i < setup.LEGACY_SETUP_PER_USER_DAY; i++) await setup.consumeLegacySetup('buyer');
   await assert.rejects(() => setup.consumeLegacySetup('buyer'), (error) => error.code === 'LEGACY_SETUP_LIMIT');
-  check('legacy setup is bounded independently of the free 12-cut budget', !await store.withDB((db) => db.trialUsage.some((row) => row.bucket.startsWith('img:') || row.bucket.startsWith('cut:'))));
+  check('legacy setup is bounded independently of the free sample budget', !await store.withDB((db) => db.trialUsage.some((row) => row.bucket.startsWith('img:') || row.bucket.startsWith('cut:'))));
   await assert.rejects(() => setup.consumeLegacySetup('other'), (error) => error.code === 'LEGACY_BALANCE_REQUIRED');
   // Verify the credits helper is present so storage transaction tests cover its actual entrypoint.
   store.withPaymentDB = () => Promise.reject(new store.StoreBusyError());
