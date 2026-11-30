@@ -138,8 +138,8 @@ export function UploadFlow({
     const onPopState = () => {
       if (busyRef.current) {
         const leave = window.confirm(t(
-          '지금 이탈하시면 크레딧이 차감될 수 있으며 생성이 취소될 수 있어요. 그래도 이동할까요?',
-          'Leaving now may use credits and cancel generation. Do you want to leave?',
+          '지금 이탈하면 진행 중인 생성이 중단될 수 있어요. 그래도 이동할까요?',
+          'Leaving now may interrupt generation. Do you want to leave?',
         ));
         if (!leave) {
           window.history.go(1);
@@ -472,7 +472,7 @@ export function UploadFlow({
         <GenerationProgress locale={locale} label={stage} progress={progress} tip={t('Tip: 완성된 이모티콘은 개별 저장하거나 시스템 공유창에서 카카오톡으로 볼 수 있어요.', 'Tip: Save each sticker or share it through your device’s share sheet.')} />
         {fallbackNotice ? <p role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-xs font-bold leading-relaxed text-amber-900">{t('AI 검토가 지연되어 기본 분석으로 진행합니다. 사진 형식과 해상도를 확인했으며, 얼굴 특징 재확인과 대상 일관성은 보장되지 않습니다.', 'AI review is delayed, so basic analysis is active. Only the photo format and dimensions were checked; facial feature verification and subject consistency are not guaranteed.')}</p> : null}
         <p role="alert" className="mt-4 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-center text-xs leading-relaxed text-primary-dark">
-          {t('지금 이탈하시면 크레딧이 차감될 수 있으며 생성이 취소될 수 있어요. 100%까지 완료되면 자동으로 이동합니다.', 'Leaving now may use credits and cancel generation. You will be moved automatically at 100%.')}
+          {t('지금 이탈하면 진행 중인 생성이 중단될 수 있어요. 100%까지 완료되면 자동으로 이동합니다.', 'Leaving now may interrupt generation. You will be moved automatically at 100%.')}
         </p>
       </div>
     </>
@@ -489,7 +489,7 @@ export function UploadFlow({
           <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-xl shadow-soft">📸</span>
           <span className="min-w-0">
             <span className="block text-sm font-black text-primary-dark">{t('내 사진 바로 누끼 스티커 (AI 생성 없이 즉시 완성)', 'Cut my photo into a sticker (no AI redraw)')}</span>
-            <span className="mt-0.5 block text-[11px] font-semibold leading-relaxed text-sub">{t('사진 그대로 배경만 떼고 캘리그라피 한 줄 · 무료 · 크레딧 0', 'Your own photo, background removed, plus one line of lettering · free')}</span>
+            <span className="mt-0.5 block text-[11px] font-semibold leading-relaxed text-sub">{t('사진 그대로 배경만 떼고 캘리그라피 한 줄 · 무료', 'Your own photo, background removed, plus one line of lettering · free')}</span>
           </span>
           <span aria-hidden="true" className="ml-auto shrink-0 text-sm font-black text-primary-dark">→</span>
         </Link>
@@ -829,7 +829,7 @@ export function UploadFlow({
           <button type="button" disabled={busy} onClick={goToPhoto} className="btn-ghost min-h-12 w-20 shrink-0 !px-2 text-center text-xs sm:w-auto sm:flex-1">{t('← 이전', '← Back')}</button>
           <button className="btn-primary min-h-14 flex-1 !px-3 !py-4 text-sm sm:flex-[2] sm:text-base" disabled={!ready} onClick={submit}>{busy ? t('처리 중…', 'Working…') : t('다음 · 캐릭터 시안 만들기 →', 'Next · Create character drafts →')}</button>
         </div>
-        <p className="py-2 text-center text-[11px] leading-relaxed text-sub">{busy ? t('작업이 끝날 때까지 이 화면을 유지해 주세요. ', 'Keep this screen open until the current step finishes. ') : null}{t('생성 전 사진을 확인합니다. AI 확인이 어려우면 기본 확인으로 진행합니다', 'We check your photo before generation and use basic checks if AI review is unavailable')} · {unlimited ? t('크레딧 차감 없음', 'No credit deduction') : t(`보유 크레딧 ${credits}`, `${credits} credits available`)}</p>
+        <p className="py-2 text-center text-[11px] leading-relaxed text-sub">{busy ? t('작업이 끝날 때까지 이 화면을 유지해 주세요. ', 'Keep this screen open until the current step finishes. ') : null}{t('생성 전 사진을 확인합니다. AI 확인이 어려우면 기본 확인으로 진행합니다', 'We check your photo before generation and use basic checks if AI review is unavailable')} · {unlimited ? t('크레딧 차감 없음', 'No credit deduction') : t(credits > 0 ? `기존 보유 잔액 ${credits}` : '무료 12컷 워터마크 미리보기', credits > 0 ? `${credits} legacy credits` : 'Free 12-cut watermarked preview')}</p>
       </div>
     </div>
     {cameraDisclosure ? <CameraPermissionDialog locale={locale} onCancel={() => setCameraDisclosure(false)} onConfirm={launchCamera} /> : null}

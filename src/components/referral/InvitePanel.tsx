@@ -11,24 +11,24 @@ interface Props {
 
 const COPY = {
   ko: {
-    invited: '초대한 친구', cuts: '받은 보너스 컷', cutsUnit: '컷',
-    howTitle: '보너스 받는 방법',
+    invited: '초대한 친구', cuts: '기존 보상 내역', cutsUnit: '컷',
+    howTitle: '함께 만드는 방법',
     how1: '아래 링크를 친구에게 보낸다',
     how2: '친구가 처음 미리보기 팩을 만든다',
-    how3: (n: number) => `나에게 ${n}컷 자동 지급 (하루 최대 5명)`,
+    how3: (_n: number) => '각자 마음에 드는 팩만 선택해서 완성',
     copy: '초대 링크 복사', copied: '복사됨!', codeLabel: '추천 코드',
     share: '카톡으로 보내기',
-    note: '방문만으로는 지급되지 않아요. 친구가 실제로 만들어야 보너스가 들어옵니다.',
+    note: '신규 크레딧 적립은 종료했습니다. 위 실적은 과거 보상 내역이며 이미 받은 잔액은 유지됩니다.',
   },
   en: {
     invited: 'Invited friends', cuts: 'Bonus cuts earned', cutsUnit: 'cuts',
-    howTitle: 'How to earn',
+    howTitle: 'Create together',
     how1: 'Send the link below to a friend',
     how2: 'Your friend makes their first preview pack',
-    how3: (n: number) => `${n} cuts land automatically (max 5 friends/day)`,
+    how3: (_n: number) => 'Each person chooses their own pack to complete',
     copy: 'Copy invite link', copied: 'Copied!', codeLabel: 'Invite code',
     share: 'Send via KakaoTalk',
-    note: 'Visits alone do not pay. Your friend must actually create for the bonus.',
+    note: 'New credit rewards have ended. The figures above are historical rewards; existing balances remain yours.',
   },
 } as const;
 

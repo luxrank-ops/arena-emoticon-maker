@@ -50,7 +50,7 @@ export interface DB {
   playUsage: PlayUsage[];
   /** 무료 체험(일반 방문자) 이미지 생성 카운터 — 사용자·IP·전체 상한 */
   trialUsage: TrialUsage[];
-  /** 친구 초대 추적·보상 원장 (초대한 사람 1명당 3컷) */
+  /** 친구 초대 추적·기존 보상 원장 (신규 적립 종료) */
   referrals: Referral[];
   /** 사전예약(웨이트리스트) — 런칭 알림 발송용 */
   waitlist: WaitlistEntry[];
@@ -188,29 +188,34 @@ const cfKvDriver: RemoteDriver = {
   },
 };
 
-/** 어떤 원격 백엔드를 쓸지 동적 결정 (Cloudflare KV 최우선) */
+/** 명시한 CAS 백엔드를 우선한다. CF KV 바인딩이 있어도 Firestore/Redis 선택을 덮어쓰지 않는다. */
 function getDriver(): RemoteDriver | null {
-  const cfKv = getCFKV();
-  if (cfKv) return cfKvDriver;
-  return DRIVER;
+  const forced = (process.env.STORE_BACKEND || 'auto').toLowerCase();
+  if (forced === 'firestore') return hasFirestore() ? firestoreDriver : null;
+  if (forced === 'kv') return KV_URL && KV_TOKEN ? kvDriver : null;
+  if (forced === 'file' || forced === 'none' || forced === 'local') return null;
+  return getCFKV() ? cfKvDriver : DRIVER;
 }
 
-/** 어떤 원격 백엔드를 쓸지 모듈 로드 시 1회 결정 */
 function pickDriver(): RemoteDriver | null {
-  const cfKv = getCFKV();
-  if (cfKv) return cfKvDriver;
   const forced = (process.env.STORE_BACKEND || 'auto').toLowerCase();
   if (forced === 'file' || forced === 'none' || forced === 'local') return null;
   const fs = hasFirestore() ? firestoreDriver : null;
   const kv = KV_URL && KV_TOKEN ? kvDriver : null;
   if (forced === 'firestore') return fs;
-  if (forced === 'kv') return cfKv ?? kv;
-  return cfKv ?? fs ?? kv;
+  if (forced === 'kv') return kv;
+  return getCFKV() ? cfKvDriver : fs ?? kv;
 }
 
 const DRIVER: RemoteDriver | null = pickDriver();
 /** Firestore 로 갈아탈 때 KV 에 남아 있는 스냅샷을 1회 승계하기 위해 보관 */
 const HANDOVER_KV: RemoteDriver | null = KV_URL && KV_TOKEN ? kvDriver : null;
+
+/** CF KV put에는 CAS가 없다. 결제·유료 이행은 Firestore 또는 Redis EVAL CAS만 허용한다. */
+export function hasAtomicPaymentStore(): boolean {
+  const driver = getDriver();
+  return !!driver && driver !== cfKvDriver;
+}
 
 export function hasRemoteStore(): boolean {
   return !!getDriver();
@@ -364,9 +369,9 @@ async function load(): Promise<DB> {
     if (!dir) throw new Error('no writable store dir');
     const raw = await fs.readFile(path.join(dir, 'store.json'), 'utf8');
     const parsed = JSON.parse(raw) as DB;
-    state.cache = { ...EMPTY, ...parsed };
+    state.cache = { ...structuredClone(EMPTY), ...parsed };
   } catch {
-    state.cache = { ...EMPTY };
+    state.cache = structuredClone(EMPTY);
   }
   state.loaded = true;
   return state.cache;
@@ -440,7 +445,7 @@ async function withRemote<T>(fn: (db: DB) => T | Promise<T>, strict = false): Pr
 
     let db: DB;
     try {
-      db = snap.raw ? { ...EMPTY, ...(JSON.parse(snap.raw) as DB) } : { ...EMPTY };
+      db = snap.raw ? { ...structuredClone(EMPTY), ...(JSON.parse(snap.raw) as DB) } : structuredClone(EMPTY);
     } catch (e) {
       // 저장값이 깨졌다 → 덮어쓰지 않고 장애로 취급 (데이터 보존 우선)
       markRemoteDown(new Error(`corrupt store: ${(e as Error).message}`));
@@ -585,7 +590,7 @@ async function withCloudflareKV<T>(fn: (db: DB) => T | Promise<T>, _strict = fal
   const sShard = parseShard<Pick<DB, 'sheets'>>(rawSheets);
   const kShard = parseShard<Pick<DB, 'packs' | 'briefs'>>(rawPacks);
 
-  const local = state.cache ?? { ...EMPTY, ...(legacyDB ?? {}) };
+  const local = state.cache ?? { ...structuredClone(EMPTY), ...(legacyDB ?? {}) };
   const now = Date.now();
 
   const uRemoteNewer = uShard.updatedAt > (shardUpdated.users ?? 0);
@@ -790,7 +795,7 @@ async function withCloudflareKV<T>(fn: (db: DB) => T | Promise<T>, _strict = fal
 
 /** 모든 읽기/쓰기는 이 함수를 통과 → 직렬화된 단일 트랜잭션 */
 export function withDB<T>(fn: (db: DB) => T | Promise<T>): Promise<T> {
-  if (getCFKV()) {
+  if (getDriver() === cfKvDriver) {
     return withCloudflareKV(fn, false);
   }
   const run = state.chain.then(async () => {
@@ -803,8 +808,9 @@ export function withDB<T>(fn: (db: DB) => T | Promise<T>): Promise<T> {
 
 /** 결제·원장은 원격 CAS 실패 시 절대 로컬/메모리로 폴백하지 않는다. */
 export function withPaymentDB<T>(fn: (db: DB) => T): Promise<T> {
-  if (getCFKV()) {
-    return withCloudflareKV(fn, true);
+  if (getDriver() === cfKvDriver) {
+    // 예전 _strict 인자가 무시되던 경로: 성공 응답 뒤 데이터 유실/중복 지급 위험이 있어 차단한다.
+    return Promise.reject(new StoreBusyError());
   }
   const run = state.chain.then(async () => {
     if (getDriver()) return withRemote(fn, true);
@@ -823,7 +829,7 @@ export function withPaymentDB<T>(fn: (db: DB) => T): Promise<T> {
 
 /** 테스트/개발용 초기화 */
 export function resetDB() {
-  state.cache = { ...EMPTY };
+  state.cache = structuredClone(EMPTY);
   state.loaded = true;
   return save(state.cache);
 }

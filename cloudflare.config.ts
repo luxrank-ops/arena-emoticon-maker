@@ -41,6 +41,9 @@ export default defineConfig({
       // 운영은 포트원(PortOne) V2 → KG이니시스 결제창.
       // 스토어 ID는 공개 값이라 코드에 두고, 채널키(PORTONE_CHANNEL_KEY)·API 시크릿(PORTONE_API_SECRET)은
       // 대시보드 Variable/Secret 에서 관리한다(값이 없으면 paymentsUnavailable() 이 503 으로 안전하게 차단한다).
+      // 간편결제는 PORTONE_APPROVED_EASY_PAY_PROVIDERS 를 서면 승인 후에만 설정한다(기본 카드).
+      // 주의: 아래 STORE_KV 단독/auto 경로는 CAS가 없어 운영 결제가 차단된다. 기존 샤드 데이터를
+      // 백업·이관·대사한 뒤 STORE_BACKEND=firestore 또는 kv(REST Redis)를 명시해야 한다.
       PAYMENT_PROVIDER: bindings.text("portone"),
       PORTONE_STORE_ID: bindings.text("store-f9fe74e1-f7f8-4678-b4a7-7bf143b15b16"),
       // 새 주문만 중단하는 비상 스위치 (기존 승인·복구는 계속 허용)

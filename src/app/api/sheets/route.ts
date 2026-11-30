@@ -32,7 +32,7 @@ export async function POST(req: Request) {
     }
     // 무료 체험: 시안 1장만, 실사 스티커(상위 모델)는 제외 — 원가 방어.
     const access = aiAccess(user);
-    if (access === 'trial' && !trialToneAllowed(body.tone)) {
+    if (access === 'trial' && user.credits < 12 && !trialToneAllowed(body.tone)) {
       return fail('TRIAL_TONE_LIMITED', TRIAL_MESSAGES.toneBlocked, 403);
     }
     const sheet = await createSheet(

@@ -3,10 +3,10 @@
 //  · 배경: 유료 등급 정비 기간에 GENERATION_ADMIN_ONLY=1 이라 일반 방문자는 AI 이모티콘을
 //    한 장도 만들어 볼 수 없었다. 체험 없이 결제를 기대할 수 없으니 '맛보기'만 연다.
 //  · 원가: 컷·시안 1장 = Gemini 이미지 1회 호출(약 $0.03~0.04, 실사 스티커는 상위 모델).
-//    방문자 1명이 시안 1장 + 컷 2장을 만들면 원가가 실제로 나가므로, 단순 개방은 불가하다.
+//    방문자 1명이 시안 1장 + 미리보기 12컷을 만들면 원가가 실제로 나가므로, 단순 개방은 불가하다.
 //  · 그래서 상한을 코드가 아니라 '저장소 카운터'로 강제한다(쿠키 삭제·새 탭으로 우회 불가):
 //      사용자(게스트 세션·계정) 하루 상한 / IP(해시) 하루 상한 / 전체 하루·월 상한.
-//    카운터는 DB 스냅샷(Cloudflare KV CAS)에 있으므로 여러 인스턴스에서도 함께 센다.
+//    카운터는 DB에 남는다. 다중 인스턴스의 정확한 상한에는 Firestore/Redis CAS가 필요하다(CF KV 단독은 비원자적).
 //  · 이 모듈은 서버 전용이다(노드 crypto·저장소 사용). UI 는 타입만 가져다 쓴다.
 // ─────────────────────────────────────────────────────────────
 import { createHash } from 'node:crypto';
@@ -169,7 +169,7 @@ export async function trialStatusFor(subject: TrialSubject): Promise<TrialStatus
 /**
  * 실제 AI 호출 직전에만 1회 소비한다 (실패한 호출도 원가 방어를 위해 시도로 센다).
  *  · kind='image': 시안·체험 컷 공통 이미지 카운터(사용자·IP·전체·월)
- *  · kind='cut'  : 체험 컷 카운터(사용자 하루 2컷)를 함께 센다
+ *  · kind='cut'  : 체험 컷 카운터(사용자 하루 12컷)를 함께 센다
  *  · 상한을 넘으면 아무것도 쓰지 않고 TrialLimitError 를 던진다 (업무 오류는 폴백 없이 전파).
  */
 export async function consumeTrialImage(
@@ -186,7 +186,7 @@ export async function consumeTrialImage(
     { bucket: `img:all:${day}`, limit: limits.imagesPerDay, scope: 'daily' },
     { bucket: `img:all:${month}`, limit: limits.imagesPerMonth, scope: 'monthly' },
   ];
-  // 시안(image)은 '체험 컷' 카운터를 쓰지 않는다 — 컷 2장 제한은 체험 컷에만 적용된다.
+  // 시안(image)은 '체험 컷' 카운터를 쓰지 않는다 — 컷 12장 제한은 체험 컷에만 적용된다.
   const counters = kind === 'cut' ? allCounters : allCounters.filter((counter) => !counter.bucket.startsWith('cut:'));
 
   return withDB((db) => {

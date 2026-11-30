@@ -131,10 +131,10 @@ export default async function BriefPage() {
       {locked ? (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-ink px-5 py-4 text-cream">
           <p className="text-sm font-bold">
-            지금은 무료 미리보기로 오늘의 브리핑 일부만 보여 드려요. 크레딧 팩이나 Creator Pro를 쓰면 브리핑 컷을 그대로 내 팩으로 만들고 저장할 수 있어요.
+            지금은 무료로 오늘의 브리핑 일부를 보여 드려요. 새 크레딧·Pro 판매 없이 보유한 콘텐츠와 무료 대사 스튜디오를 이용할 수 있습니다. 지정 팩 구매는 해당 12컷의 완성·저장에만 적용됩니다.
           </p>
-          <Link href="/pricing" className="btn-primary !px-4 !py-2 text-xs">
-            요금제 보기
+          <Link href="/quotes" className="btn-primary !px-4 !py-2 text-xs">
+            무료 대사로 만들기
           </Link>
         </div>
       ) : null}

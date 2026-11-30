@@ -14,8 +14,7 @@ import { DEFAULT_PALETTE, DEFAULT_SIGNATURE, signatureFromSeed } from '@/lib/art
 import type { DB } from '@/lib/store';
 import { composePackTemplates } from '@/lib/recommend/engine';
 import { TEMPLATES_BY_ID } from '@/lib/recommend/templates';
-import { applyCredits, CreditError } from '@/lib/credits';
-import { logEvent, uid, withDB } from '@/lib/store';
+import { logEvent, uid, withDB, withPaymentDB } from '@/lib/store';
 import { isFullAccess, watermarkFor, effectivePlan, type Viewer } from '@/lib/admin-access';
 import { comicExpressionById } from '@/lib/comic-expressions';
 import { loadImage } from '@/lib/images';
@@ -289,23 +288,6 @@ export async function createPack(
     }
   }
 
-  try {
-    if (opts.preview) {
-      // 무료 미리보기 — 크레딧을 쓰지 않는다. 원가 상한은 /api/packs 의 체험 카운터가 막는다.
-    } else if (!unlimited) await applyCredits({
-      userId,
-      delta: -size,
-      reason: 'GENERATION',
-      refType: 'pack',
-      refId: packId,
-    });
-  } catch (e) {
-    if (e instanceof CreditError && e.code === 'INSUFFICIENT') {
-      throw new PackError('QUOTA_EXCEEDED', '크레딧이 부족합니다. 충전하거나 플랜을 업그레이드해 주세요');
-    }
-    throw e;
-  }
-
   const pack: Pack = {
     id: packId,
     locale,
@@ -350,7 +332,18 @@ export async function createPack(
     },
   };
 
-  await withDB((db) => {
+  const persistPack = opts.preview ? withDB : withPaymentDB;
+  await persistPack((db) => {
+    const account = db.users.find((user) => user.id === userId);
+    if (!account) throw new PackError('USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
+    if (!opts.preview && !unlimited) {
+      if (account.credits < size) throw new PackError('QUOTA_EXCEEDED', '기존 보유 잔액이 부족합니다. 신규 충전은 종료했으며 무료 12컷 미리보기에서 지정 팩을 확인할 수 있습니다.');
+      account.credits -= size;
+      db.credits.push({ id: uid('cr'), userId, delta: -size, reason: 'GENERATION', refType: 'pack', refId: packId, balanceAfter: account.credits, createdAt: new Date().toISOString() });
+    }
+    // An existing paid-plan contract includes watermark-free ownership of this pack.
+    // Record that per-pack right, rather than making it disappear on plan expiry.
+    if (!opts.preview && !unlimited && effectivePlan(account) !== 'FREE') pack.unlockedAt = pack.createdAt;
     db.packs.push(pack);
     logEvent(db, userId, 'pack_created', { packId, size, tone: sheet.tone, cost: pack.creditsSpent, preview: !!opts.preview });
     void face;
@@ -456,6 +449,7 @@ export function packExportState(pack: Pack, viewer: Viewer | null | undefined): 
     return { ...base, unlocked: true, watermark: false, reason: 'plan' };
   }
   if (pack.unlockedAt) return { ...base, unlocked: true, watermark: false, reason: 'unlocked' };
+  if (pack.creditsSpent > 0 && !pack.preview) return { ...base, unlocked: true, watermark: watermarkFor(viewer), reason: 'legacy' };
   // 미리보기 팩은 언제 만들어졌든 잠근다 — 결제 전에는 열리지 않는다.
   if (pack.preview) return { ...base, unlocked: false, watermark: true, reason: 'paywall' };
   // 개편 전에 만든 일반 팩은 기존 사용자 보존을 위해 잠그지 않는다.
@@ -506,7 +500,7 @@ export async function getPackView(userId: string, packId: string, viewer?: Viewe
       frames,
       ready,
       total: visibleFrames.length,
-      watermark: exportState.watermark || watermarkFor(viewerUser),
+      watermark: exportState.watermark,
       unlocked: exportState.unlocked,
       exportState,
     };

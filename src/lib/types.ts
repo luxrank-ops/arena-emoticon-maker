@@ -212,6 +212,10 @@ export interface Frame {
   accessoryIds?: string[];
   /** AI 생성 이미지 ID (`/api/images/<id>`) */
   imageId?: string;
+  /** 지정 팩 구매에 포함된 고화질 결과가 성공적으로 제공된 시각 */
+  finalizedAt?: string;
+  finalRenderAttempts?: number;
+  finalRenderLease?: { id: string; expiresAt: number };
   /** 앱이 합성하는 글자·이펙트 레이어 (PNG/GIF/APNG/ZIP 에 모두 반영) */
   textLayers?: TextLayer[];
   /** 2단 합체 콤보에서 위/아래 조각 */
@@ -266,6 +270,8 @@ export interface Pack {
   unlockSku?: string;
   /** 잠금 해제 뒤 고화질(Pro 모델)로 다시 그린 시각 */
   hiResAt?: string;
+  /** 유료 팩 완성을 위한 사진 재확인 일일 예산(원본 사진·연락처는 저장하지 않는다) */
+  fulfillmentPreparations?: { day: string; count: number };
   /**
    * 비식별 렌더 스냅샷 (팔레트 + 얼굴 시그니처 + 화풍).
    * 얼굴 프로필은 24시간 뒤 파기되므로, 팩이 그 뒤에도 계속 렌더되려면
@@ -303,7 +309,7 @@ export interface CreditEntry {
     | 'REFUND'
     | 'PURCHASE'
     | 'ADMIN_GIFT'
-    /** 친구 초대 보상 — 초대받은 사람이 처음 체험/가입했을 때 3컷 지급 */
+    /** 기존에 기록된 친구 초대 보상 — 신규 적립 종료 */
     | 'REFERRAL';
   /** 초대 보상 상세 (초대한 사람에게만) */
   memo?: string;
@@ -324,7 +330,7 @@ export interface QuotePurchase {
 export interface Order {
   id: string;
   userId: string;
-  /** unlock = 단건 팩 잠금 해제, subscription = Creator Pro 1개월 이용권 */
+  /** unlock = 지정 팩 완성, subscription/credits/goods = 기존 주문 이행·복구 전용 */
   kind: 'subscription' | 'credits' | 'goods' | 'unlock';
   sku: string;
   title: string;
@@ -337,13 +343,19 @@ export interface Order {
   paidAt?: string;
   consentAt?: string;
   paymentKey?: string;
+  /** 2 = 크레딧 없는 지정 팩 단건 판매. 과거 승인 복구는 기존 스냅샷을 사용한다. */
+  checkoutVersion?: 2;
+  paymentMethod?: 'CARD' | 'NAVERPAY' | 'TOSSPAY';
+  consentVersion?: string;
+  /** 결제 당시 특정 상품·제공량·약관의 스냅샷(구매자 연락처는 포함하지 않음) */
+  consentSnapshot?: { sku: string; packId: string; cuts: number; amount: number; termsVersion: string; refundVersion: string };
   /** 회원 정보와 생성물은 삭제하고 법정 결제 기록만 남긴 시각 */
   accountDeletedAt?: string;
   /** 잠금 해제 주문이 가리키는 팩 */
   packId?: string;
 }
 
-/** 친구 초대 추적 — 초대한 사람 1명당 3컷(크레딧) 보상, 1회만 지급 */
+/** 친구 초대 추적 — 신규 보상 0, 기존 기록의 보상 약속만 1회 이행 */
 export interface Referral {
   id: string;
   inviterId: string;

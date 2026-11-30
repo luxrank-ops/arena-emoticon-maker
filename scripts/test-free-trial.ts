@@ -161,8 +161,8 @@ console.log('\n[8] 라우트·화면 배선 (체험 경로가 팩 대량 생성�
 const render = read('src/app/api/render/route.ts');
 check('렌더가 체험 카운터를 소비', render.includes('consumeTrialImage'));
 check('렌더에 체험 컷(preview) 대상', render.includes("kind: z.literal('preview')"));
-check('렌더가 미리보기 팩이 아닌 팩 컷은 막음', /access === 'trial' && plan\.kind === 'frame' && !\('previewPack' in plan && plan\.previewPack\)/.test(render));
-check('렌더가 미리보기 팩은 Flash(저비용) 품질로 표시', render.includes("as 'preview' | 'final'") && render.includes('pack.preview && pack.unlockedAt'));
+check('렌더가 미리보기 팩이 아닌 팩 컷은 막음', /needsTrialBudget && plan\.kind === 'frame' && !\('previewPack' in plan && plan\.previewPack\)/.test(render));
+check('렌더가 미리보기 팩은 Flash(저비용) 품질로 표시', render.includes("as 'preview' | 'final'") && render.includes('pack.preview && !paidAccess') && render.includes("const needsTrialBudget = access === 'trial' && !paidFrame"));
 check('렌더가 잠금 해제 후 고화질 재생성을 지원', render.includes('finalize: z.boolean().optional()'));
 check('렌더가 체험 스타일을 제한', render.includes('trialToneAllowed(plan.tone)'));
 check('렌더가 체험 시안을 1장으로 제한', render.includes('TRIAL_VARIANT_KEYS'));

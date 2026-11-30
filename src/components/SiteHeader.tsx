@@ -53,8 +53,8 @@ export async function SiteHeader() {
             <Link
               href={lp(locale === 'en' ? '/studio/packs' : '/billing')}
               className="inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/15 bg-primary/[0.06] px-2 text-[10px] font-extrabold leading-none text-primary-dark transition hover:border-primary/35 hover:bg-primary/10"
-              title={isAdmin ? tr(locale, '관리자 · 크레딧 무제한', 'Admin · Unlimited credits') : tr(locale, '크레딧 · 플랜', 'Credits · Plan')}
-              aria-label={isAdmin ? tr(locale, '관리자 · 크레딧 무제한', 'Admin · Unlimited credits') : tr(locale, '크레딧 · 플랜', 'Credits · Plan')}
+              title={isAdmin ? tr(locale, '관리자 · 크레딧 무제한', 'Admin · Unlimited credits') : tr(locale, '구매 내역 · 기존 잔액', 'Purchases · Legacy balance')}
+              aria-label={isAdmin ? tr(locale, '관리자 · 크레딧 무제한', 'Admin · Unlimited credits') : tr(locale, '구매 내역 · 기존 잔액', 'Purchases · Legacy balance')}
             >
               <span className="hidden uppercase tracking-[0.06em] opacity-80 min-[360px]:inline">{planName}</span>
               <span aria-hidden="true" className="hidden h-2.5 w-px bg-primary/20 min-[360px]:block" />
@@ -63,7 +63,7 @@ export async function SiteHeader() {
                   ∞
                 </span>
               ) : (
-                <span className="whitespace-nowrap tabular-nums">⚡ {credits}</span>
+                <span className="whitespace-nowrap tabular-nums">{user.credits > 0 ? tr(locale, `기존 ${credits}`, `Legacy ${credits}`) : tr(locale, '내 구매', 'Purchases')}</span>
               )}
             </Link>
 

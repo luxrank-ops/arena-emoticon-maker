@@ -1,5 +1,6 @@
-import { paymentProvider } from '@/lib/payments';
-import { SKUS } from '@/lib/pricing';
+import { paymentProvider, portoneClientConfig } from '@/lib/payments';
+import { DIGITAL_CONSENT_VERSION } from '@/lib/payment-methods';
+import { isOrderPayable, SKUS } from '@/lib/pricing';
 import { logEvent, uid, withPaymentDB } from '@/lib/store';
 import type { Order } from '@/lib/types';
 
@@ -41,14 +42,20 @@ interface PortOnePayment {
   id?: string;
   status?: string;
   amount?: { total?: number };
-  method?: { type?: string };
+  currency?: string;
+  storeId?: string;
+  customData?: string;
+  channel?: { key?: string; type?: string };
+  method?: { type?: string; provider?: string };
 }
 
 /** 포트원 V2 결제 단건 조회로 승인 상태와 금액을 검증한다. */
-async function verifyPortonePayment(input: CheckoutConfirmation) {
+async function verifyPortonePayment(input: CheckoutConfirmation, order: Order) {
+  const config = portoneClientConfig();
+  if (!config) throw retryError();
   let response: Response;
   try {
-    response = await fetch(`https://api.portone.io/payments/${encodeURIComponent(input.paymentKey)}`, {
+    response = await fetch(`https://api.portone.io/payments/${encodeURIComponent(input.paymentKey)}?storeId=${encodeURIComponent(config.storeId)}`, {
       headers: { Authorization: `PortOne ${process.env.PORTONE_API_SECRET}` },
       signal: AbortSignal.timeout(15_000),
       cache: 'no-store',
@@ -59,8 +66,21 @@ async function verifyPortonePayment(input: CheckoutConfirmation) {
   if (!response.ok) throw retryError();
 
   const data = await response.json().catch(() => null) as PortOnePayment | null;
-  if (!data || data.status !== 'PAID' || data.amount?.total !== input.amount || data.id !== input.paymentKey) {
+  if (!data || data.status !== 'PAID' || data.amount?.total !== input.amount || data.id !== input.paymentKey || data.currency !== 'KRW' || data.storeId !== config.storeId) {
     throw new CheckoutError('PAYMENT_REVIEW', '결제 상태를 자동 확인할 수 없어요. 고객센터에 주문번호를 알려 주세요.');
+  }
+  if (order.checkoutVersion === 2) {
+    let metadata: { orderId?: string } | null = null;
+    try { metadata = JSON.parse(data.customData ?? 'null'); } catch { /* malformed metadata is never trusted */ }
+    const methodMatches = order.paymentMethod === 'CARD'
+      ? data.method?.type === 'PaymentMethodCard'
+      : data.method?.type === 'PaymentMethodEasyPay' && data.method.provider === order.paymentMethod;
+    if (metadata?.orderId !== order.id || data.channel?.key !== config.channelKey || !methodMatches || (process.env.NODE_ENV === 'production' && data.channel?.type !== 'LIVE')) {
+      throw new CheckoutError('PAYMENT_REVIEW', '상점·주문·결제수단 확인이 필요합니다. 고객센터에 주문번호를 알려 주세요.');
+    }
+  } else if (data.method?.type !== 'PaymentMethodCard') {
+    // 이전 카드 전용 주문은 승인된 카드 결제만 복구한다.
+    throw new CheckoutError('PAYMENT_REVIEW', '기존 주문의 결제수단 확인이 필요합니다. 고객센터에 문의해 주세요.');
   }
 }
 
@@ -68,8 +88,17 @@ function retryError() {
   return new CheckoutError('PAYMENT_RETRY', '결제 승인 결과를 확인하지 못했어요. 다시 확인하거나 고객센터에 문의해 주세요.', 503);
 }
 
-async function verifyTossPayment(input: CheckoutConfirmation) {
+async function verifyTossPayment(input: CheckoutConfirmation, order: Order) {
   let response: Response;
+  if (!isOrderPayable(order)) {
+    // 판매 종료 상품의 복구는 조회만 한다. 승인 API로 새로운 충전 결제를 만들지 않는다.
+    try {
+      response = await fetch(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(input.paymentKey)}`, {
+        headers: { Authorization: `Basic ${Buffer.from(`${process.env.TOSS_SECRET_KEY}:`).toString('base64')}` },
+        signal: AbortSignal.timeout(15_000), cache: 'no-store',
+      });
+    } catch { throw retryError(); }
+  } else {
   try {
     response = await fetch('https://api.tosspayments.com/v1/payments/confirm', {
       method: 'POST',
@@ -86,6 +115,7 @@ async function verifyTossPayment(input: CheckoutConfirmation) {
     throw retryError();
   }
 
+  }
   // 승인 응답을 놓쳤거나 멱등 응답이 만료된 경우 결제키 조회로 복구한다.
   if (!response.ok) {
     try {
@@ -119,12 +149,19 @@ export async function confirmCheckout(userId: string, input: CheckoutConfirmatio
       if (!pack) return { error: 'ORDER_NOT_FOUND' };
       if (pack.unlockedAt && order.status !== 'PAID') return { error: 'ORDER_UNAVAILABLE' };
     }
+    if (order.checkoutVersion === 2 && (!isOrderPayable(order) || order.consentVersion !== DIGITAL_CONSENT_VERSION || order.consentSnapshot?.packId !== order.packId || order.consentSnapshot?.amount !== order.amount || order.consentSnapshot?.cuts !== 12)) return { error: 'CONSENT_REQUIRED' };
+    if (provider === 'portone' && !order.paymentKey && order.checkoutVersion !== 2) {
+      const legacyStem = order.id.replace(/[^a-zA-Z0-9]/g, '').replace(/^ord/, '').slice(0, 10);
+      if (!input.paymentKey.startsWith(`${legacyStem}-`)) return { error: 'KEY_MISMATCH' };
+    }
     if (order.amount !== input.amount) return { error: 'AMOUNT_MISMATCH' };
     if (!order.consentAt) return { error: 'CONSENT_REQUIRED' };
-    if (order.paymentKey && order.paymentKey !== input.paymentKey && provider !== 'portone') return { error: 'KEY_MISMATCH' };
+    if (order.checkoutVersion === 2 && provider === 'portone' && !order.paymentKey) return { error: 'CONSENT_REQUIRED' };
+    if (order.paymentKey && order.paymentKey !== input.paymentKey) return { error: 'KEY_MISMATCH' };
     if (order.status === 'PAID') return { paid: true, order, balance: db.users.find((user) => user.id === userId)?.credits ?? 0 };
     if (order.status !== 'PENDING') return { error: 'ORDER_UNAVAILABLE' };
     if (!db.users.some((user) => user.id === userId)) return { error: 'ORDER_NOT_FOUND' };
+    if (db.orders.some((other) => other.id !== order.id && other.provider === provider && other.paymentKey === input.paymentKey && other.status === 'PAID')) return { error: 'KEY_MISMATCH' };
     order.paymentKey = input.paymentKey;
     return { paid: false, order };
   });
@@ -142,9 +179,9 @@ export async function confirmCheckout(userId: string, input: CheckoutConfirmatio
   if (reserved.paid) return { orderId: reserved.order.id, alreadyPaid: true, credits: reserved.balance, kind: reserved.order.kind, ...(reserved.order.packId ? { packId: reserved.order.packId } : {}) };
 
   if (provider === 'toss') {
-    await verifyTossPayment(input);
+    await verifyTossPayment(input, reserved.order);
   } else if (provider === 'portone') {
-    await verifyPortonePayment(input);
+    await verifyPortonePayment(input, reserved.order);
   } else if (provider !== 'mock' || process.env.NODE_ENV === 'production' || !input.paymentKey.startsWith('mock_')) {
     throw new CheckoutError('PAYMENT_UNAVAILABLE', '결제 연동이 준비되지 않아 지금은 구매할 수 없어요', 503);
   }
@@ -156,6 +193,7 @@ export async function confirmCheckout(userId: string, input: CheckoutConfirmatio
     if (!order || !account || order.paymentKey !== input.paymentKey || order.provider !== provider || order.amount !== input.amount) return null;
     if (order.status === 'PAID') return { alreadyPaid: true, balance: account.credits };
     if (order.status !== 'PENDING') return null;
+    if (db.orders.some((other) => other.id !== order.id && other.provider === provider && other.paymentKey === input.paymentKey && other.status === 'PAID')) return null;
     const nowIso = new Date().toISOString();
     if (order.kind === 'unlock') {
       const pack = db.packs.find((item) => item.id === order.packId && item.userId === userId);
@@ -213,14 +251,15 @@ export async function recoverCheckout(userId: string, orderId: string): Promise<
       amount: order.amount,
       status: order.status,
       kind: order.kind,
+      packId: order.packId,
       balance: db.users.find((user) => user.id === userId)?.credits ?? 0,
     };
   });
   if (!snapshot) throw new CheckoutError('ORDER_NOT_FOUND', '주문을 찾을 수 없습니다', 404);
-  if (snapshot.status === 'PAID' && !snapshot.paymentKey) {
-    return { orderId, alreadyPaid: true, credits: snapshot.balance, kind: snapshot.kind };
+  if (snapshot.status === 'PAID') {
+    return { orderId, alreadyPaid: true, credits: snapshot.balance, kind: snapshot.kind, ...(snapshot.packId ? { packId: snapshot.packId } : {}) };
   }
-  if (snapshot.status !== 'PENDING' && snapshot.status !== 'PAID') {
+  if (snapshot.status !== 'PENDING') {
     throw new CheckoutError('ORDER_UNAVAILABLE', '복구할 수 없는 주문 상태입니다. 고객센터에 문의해 주세요.');
   }
   if (!snapshot.paymentKey) throw new CheckoutError('PAYMENT_NOT_STARTED', '저장된 결제 승인 정보가 없습니다. 주문 페이지에서 결제를 먼저 진행해 주세요.');

@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <div className="wrap max-w-3xl py-12">
       <h1 className="h2">개인정보처리방침</h1>
-      <p className="mt-2 text-xs text-sub">시행일: 2026년 11월 25일 · 버전 v1.4</p>
+      <p className="mt-2 text-xs text-sub">시행일: 2026년 11월 27일 · 버전 v1.5</p>
 
       <div className="mt-8 space-y-8 text-[13px] leading-relaxed text-sub">
         <section>
@@ -52,9 +52,19 @@ export default function PrivacyPage() {
                   <td className="py-2">회원 탈퇴 또는 삭제 요청 시까지 (법정 보존 항목 제외)</td>
                 </tr>
                 <tr className="border-b border-line">
-                  <td className="py-2 font-bold text-ink">결제·정산 기록</td>
+                  <td className="py-2 font-bold text-ink">주문번호·대상 팩·결제 금액/수단·결제 식별자·디지털 제공 동의 시각/버전/상품 스냅샷</td>
                   <td className="py-2">결제·환불, 법정 보존</td>
                   <td className="py-2">계약·결제 기록 5년</td>
+                </tr>
+                <tr className="border-b border-line">
+                  <td className="py-2 font-bold text-ink">결제 연락처(이름·이메일·휴대폰 번호)</td>
+                  <td className="py-2">결제 인증·결제사 안내를 위해 포트원·KG이니시스로 전달</td>
+                  <td className="py-2">결제 화면에서 직접 전달하며 앱의 주문 데이터에는 별도 저장하지 않음. 가입 시 수집한 계정 정보와 결제사의 법정 보존은 별도</td>
+                </tr>
+                <tr className="border-b border-line">
+                  <td className="py-2 font-bold text-ink">팩별 고화질 완료·시도 수·일일 사진 재확인 횟수</td>
+                  <td className="py-2">구매한 결과물 이행·중복 생성 방지</td>
+                  <td className="py-2">팩 삭제 시까지 (계정 삭제 시 함께 삭제). 사진 재확인 날짜·횟수는 다음 이용일에 덮어씀</td>
                 </tr>
                 <tr className="border-b border-line">
                   <td className="py-2 font-bold text-ink">서비스 이용 기록(생성·편집·추천 로그)</td>
@@ -137,7 +147,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-sm font-black text-ink">7. 개인정보 처리의 위탁</h2>
           <p className="mt-2">
-            회사는 결제 업무를 아래와 같이 위탁합니다. 결제 과정에서 카드번호·승인 정보 등 결제에 필요한 정보가
+            회사는 결제 업무를 아래와 같이 위탁합니다. 결제 과정에서 이름·이메일·휴대폰 번호와 주문명·금액·주문 식별자, 카드번호·승인 정보 등 결제에 필요한 정보가
             결제대행사와 카드사·간편결제사에 전송되며, 회사는 카드번호 전체를 보관하지 않습니다.
           </p>
           <table className="mt-2 w-full text-left text-[13px]">
@@ -154,7 +164,7 @@ export default function PrivacyPage() {
               </tr>
               <tr>
                 <td className="py-2 font-bold text-ink">KG이니시스</td>
-                <td className="py-2">신용·체크카드 및 간편결제 승인·정산 대행</td>
+                <td className="py-2">신용·체크카드 및 해당 상점에 승인된 간편결제의 승인·정산 대행</td>
               </tr>
             </tbody>
           </table>

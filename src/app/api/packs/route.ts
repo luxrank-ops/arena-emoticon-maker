@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { aiAccess, bypassesRateLimit, isUnlimited } from '@/lib/admin-access';
+import { AI_ADMIN_ONLY_MESSAGE, aiAccess, bypassesRateLimit, isUnlimited } from '@/lib/admin-access';
 import { TRIAL_MESSAGES, consumeTrialPreviewPack, trialIpHash } from '@/lib/free-trial';
 import { comicExpressionById } from '@/lib/comic-expressions';
 import { presetById } from '@/data/emoticon-presets-150';
@@ -39,7 +39,9 @@ export async function POST(req: Request) {
       if (access !== 'trial') return fail('PREVIEW_ONLY', '무료 미리보기는 무료 체험 사용자에게만 제공됩니다.', 403);
       if (body.size !== 12) return fail('INVALID_SIZE', '무료 미리보기는 12컷으로만 만들 수 있어요.', 422);
       await consumeTrialPreviewPack({ userId: user.id, ipHash: trialIpHash(req) });
-    } else if (access === 'trial') {
+    } else if (access === 'blocked' && user.credits < body.size) {
+      return fail('AI_ADMIN_ONLY', AI_ADMIN_ONLY_MESSAGE, 403);
+    } else if (access === 'trial' && user.credits < body.size) {
       // 체험 사용자는 미리보기 팩 외의 12/24/32컷 대량 생성을 할 수 없다 (원가 방어).
       return fail('TRIAL_ONLY', TRIAL_MESSAGES.packBlocked, 403);
     }
@@ -49,7 +51,7 @@ export async function POST(req: Request) {
     if (body.curationPackageId && (body.presetIds || body.comicExpressionIds || body.format)) return fail('INVALID_PRESET_SELECTION', '큐레이션 패키지는 다른 팩 구성과 함께 사용할 수 없습니다.', 422);
     const pack = await createPack(user.id, body.sheetId, body.size, body.title, isUnlimited(user), body.comicExpressionIds, body.locale, body.format, body.presetIds, { preview, curationPackageId: body.curationPackageId });
     void captureServer('pack_created', user.id, { size: pack.size, cost: pack.creditsSpent });
-    // 초대받은 사람이 실제로 첫 미리보기 팩을 만들었을 때 초대한 사람에게 3컷을 지급한다.
+    // 신규 초대는 적립하지 않고, 과거 기록에 남은 보상 약속만 이행한다.
     if (preview) void rewardReferralForInvitee(user.id).catch(() => undefined);
     return ok({ packId: pack.id, size: pack.size, cost: pack.creditsSpent });
   } catch (e) {

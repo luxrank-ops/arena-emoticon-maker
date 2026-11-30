@@ -119,7 +119,7 @@ export async function ensurePhotoConsistency(photo: string, scope: PhotoScope, s
   if (existing) return existing;
   const task = (async () => {
     const res = await fetch('/api/face/consistency', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photo, consent: true, subjectKind }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photo, consent: true, subjectKind, ...((scope.startsWith('pack:') || scope.startsWith('duo:')) ? { packId: scope.slice(scope.indexOf(':') + 1) } : {}) }),
     });
     const json = await res.json().catch(() => null);
     if (!res.ok || !json?.prepared) throw apiResponseError(res, json, '일관성 준비를 완료하지 못했어요.');
@@ -178,8 +178,12 @@ export async function renderImage(
     if (res.ok && json && json.ok === true) return json.imageUrl;
     if (attempt === 0 && json && 'error' in json && json.error?.code === 'CONSISTENCY_REQUIRED') {
       // 인증 세션이 바뀌었거나 준비가 만료됐을 때만 이미지 생성 전에 다시 준비한다.
-      const id = sessionStorage.getItem(scopeKey(scope));
-      if (id) sessionStorage.removeItem(`${PREFIX}guidance:${id}${subjectKind === 'pet' ? ':pet' : ''}`);
+      // The server deliberately uses one error code for either photo. A session
+      // change may invalidate both tokens, so do not keep retrying a stale second one.
+      for (const currentScope of [scope, ...(second && duoScope ? [duoScope] : [])]) {
+        const id = sessionStorage.getItem(scopeKey(currentScope));
+        if (id) sessionStorage.removeItem(`${PREFIX}guidance:${id}${subjectKind === 'pet' ? ':pet' : ''}`);
+      }
       consistency = await ensurePhotoConsistency(photo, scope, subjectKind);
       if (second) second = { photo: second.photo, consistency: await ensurePhotoConsistency(second.photo, duoScope!, subjectKind) };
       continue;

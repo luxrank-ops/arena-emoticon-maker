@@ -1,4 +1,7 @@
+import { hasPersistentImageStore } from '@/lib/images';
+import { hasAtomicPaymentStore } from '@/lib/store';
 import { fail } from '@/lib/api';
+import { approvedPaymentMethods, type PaymentMethod } from '@/lib/payment-methods';
 
 export function paymentProvider(): string {
   return (process.env.PAYMENT_PROVIDER ?? 'mock').toLowerCase();
@@ -22,16 +25,23 @@ export function portoneConfigured(): boolean {
 }
 
 /** 결제창을 그리는 데 필요한 공개 값(스토어 ID·채널키) — 시크릿은 포함하지 않는다. */
-export function portoneClientConfig(): { storeId: string; channelKey: string } | null {
+export function portoneClientConfig(): { storeId: string; channelKey: string; methods: PaymentMethod[] } | null {
   if (!portoneConfigured()) return null;
   return {
     storeId: process.env.PORTONE_STORE_ID || process.env.NEXT_PUBLIC_PORTONE_STORE_ID || '',
     channelKey: process.env.PORTONE_CHANNEL_KEY || '',
+    methods: portonePaymentMethods(),
   };
+}
+
+/** PG 담당자가 해당 상점에 승인한 수단만 운영자가 명시적으로 활성화한다. */
+export function portonePaymentMethods(): PaymentMethod[] {
+  return approvedPaymentMethods(process.env.PORTONE_APPROVED_EASY_PAY_PROVIDERS);
 }
 
 export function paymentsUnavailable(): boolean {
   const provider = paymentProvider();
+  if (process.env.NODE_ENV === 'production' && (!hasAtomicPaymentStore() || !hasPersistentImageStore())) return true;
   if (provider === 'toss') return !tossConfigured();
   if (provider === 'portone') return !portoneConfigured();
   return provider !== 'mock' || process.env.NODE_ENV === 'production';
