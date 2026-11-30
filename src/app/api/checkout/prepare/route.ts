@@ -48,7 +48,7 @@ export async function POST(req: Request) {
 
     });
     if (result === 'not_found') return fail('ORDER_NOT_FOUND', '주문을 찾을 수 없습니다', 404);
-    if (result === 'retired') return fail('PRODUCT_RETIRED', '이 상품의 신규 결제는 종료되었습니다. 이미 승인된 주문은 결제 내역에서 확인·복구해 주세요.', 409);
+    if (result === 'retired') return fail('PRODUCT_RETIRED', '이 상품의 신규 결제는 종료되었습니다. 이미 승인된 주문은 결제 내역에서 확인하거나 고객센터에 문의해 주세요.', 409);
     if (result === 'method_locked') return fail('PAYMENT_METHOD_LOCKED', '이미 시작된 주문은 같은 결제수단으로 확인해 주세요. 다른 수단으로 변경하려면 고객센터에 문의해 주세요.', 409);
     if (typeof result === 'string') return fail('ORDER_UNAVAILABLE', '이미 처리 중인 주문입니다. 결제 내역을 확인해 주세요.', 409);
     return ok(result);

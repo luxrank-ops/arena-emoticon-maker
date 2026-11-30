@@ -89,7 +89,7 @@ export default async function StudioHubPage({
         '내 사진을 웹툰·인형·3D 그림체로 다시 그려 12컷 표정 팩을 만들어요. 4컷을 무료로 먼저 그려 드리고, 마음에 들면 12컷으로 완성해요.',
         'Redraw your photo in webtoon, clay or 3D styles and get a 12-cut expression pack. Four cuts are drawn free first; unlock to finish all 12.',
       ),
-      meta: t('사진 1장(커플 2장) · 그림 스타일 11종 · 12컷', '1 photo (2 for couples) · 11 styles · 12 cuts'),
+      meta: t('사진 1장(2인 케미는 2장) · AI 스타일 6종 · 12컷', '1 photo (2 for 2-person packs) · 6 AI styles · 12 cuts'),
       href: aiEnabled ? '/studio/upload' : '/quotes',
       cta: aiEnabled ? t('AI로 만들기', 'Create with AI') : t('대사로 만들기', 'Start from a line'),
       secondary: aiEnabled ? null : { href: '/studio/upload', label: t('AI 스튜디오 (준비 중)', 'AI studio (coming soon)') },

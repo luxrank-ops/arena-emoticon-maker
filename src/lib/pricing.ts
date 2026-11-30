@@ -176,7 +176,7 @@ export const SKUS: Record<string, Sku> = {
   'pack-unlock-pet': {
     sku: 'pack-unlock-pet',
     kind: 'unlock',
-    title: '반려동물 집사 밈 팩 완성권',
+    title: '반려동물 12컷 완성팩',
     price: 6900,
     credits: 0,
     plan: null,

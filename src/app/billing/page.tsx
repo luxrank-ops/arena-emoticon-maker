@@ -8,6 +8,7 @@ import { creditsLabel, hasPlayEntitlement, isAdmin, planLabel } from '@/lib/admi
 import { formatKstDate, formatKstDateTime } from '@/lib/time';
 import { packDisplayTitle } from '@/lib/pack-title';
 import { PaymentOrderAction } from '@/components/payments/PaymentOrderAction';
+import { paymentConfirmationAvailable } from '@/lib/payments';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,7 +104,7 @@ export default async function BillingPage() {
                     </p>
                     <p className="break-all text-[10px] text-sub">주문번호 {o.id}</p>
                     {o.status === 'PAID' && o.packId ? <Link href={`/studio/pack/${o.packId}`} className="mt-1 inline-block text-xs font-bold text-coralink underline">구매한 팩 열기 →</Link> : null}
-                    {o.status === 'PENDING' ? <PaymentOrderAction orderId={o.id} hasPaymentKey={Boolean(o.paymentKey)} payable={isOrderPayable(o)} /> : null}
+                    {o.status === 'PENDING' ? <PaymentOrderAction orderId={o.id} hasPaymentKey={Boolean(o.paymentKey)} payable={isOrderPayable(o)} recoveryAvailable={paymentConfirmationAvailable()} /> : null}
                   </div>
                   <span className="text-sm font-black">{won(o.amount)}원</span>
                 </li>

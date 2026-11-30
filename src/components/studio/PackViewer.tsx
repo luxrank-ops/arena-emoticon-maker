@@ -563,7 +563,7 @@ export function PackViewer({
               <p className="mt-1 text-center text-[10px] font-bold text-coralink">{t('2인 케미 팩 완성권 7,900원이 적용됩니다.', 'The duo chemistry unlock (₩7,900) applies.')}</p>
             ) : null}
             {initialPack.subjectKind === 'pet' ? (
-              <p className="mt-1 text-center text-[10px] font-bold text-coralink">{t('반려동물 집사 밈 완성권 6,900원이 적용됩니다.', 'The pet butler unlock (₩6,900) applies.')}</p>
+              <p className="mt-1 text-center text-[10px] font-bold text-coralink">{t('반려동물 12컷 완성팩 6,900원이 적용됩니다.', 'The pet 12-cut pack (₩6,900) applies.')}</p>
             ) : null}
           </div>
         </section>
