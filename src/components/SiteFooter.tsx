@@ -35,7 +35,7 @@ export async function SiteFooter() {
             <span className="h-1.5 w-1.5 rounded-full bg-primary/70" />
             {tr(locale, '구글 플레이 앱 출시 준비 중', 'Google Play app coming soon')}
           </span>
-          <a href="mailto:luxrank@gmail.com" className="btn-ghost !px-4 !py-2">{tr(locale, '앱 문의 메일', 'Email app support')}</a>
+          <a href={`mailto:${BUSINESS.email}`} className="btn-ghost !px-4 !py-2">{tr(locale, '앱 문의 메일', 'Email app support')}</a>
         </div>
         <p className="max-w-3xl text-xs leading-relaxed text-sub">
           {tr(
