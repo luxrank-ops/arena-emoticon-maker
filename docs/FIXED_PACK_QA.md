@@ -19,13 +19,14 @@
 | `npm run smoke` | 프로덕션 Next 서버 + 빈 로컬 Redis 스텁의 과거 잔액 fixture, **62 passed / 0 failed** |
 | `npm run build` | Next.js 프로덕션 빌드 통과 |
 | `npm run build:vinext` | Cloudflare/vinext 번들 빌드 통과. 호스팅 배포 성공을 뜻하지 않음 |
+| `vinext-cloudflare deploy --dry-run` / `cf deploy --prebuilt --dry-run --no-provision` | 설정·production Worker 패키지 검사 통과, 업로드/배포 없음. 프리뷰 모드 Vite 컴파일도 통과 |
 | `git diff --check` | 공백/패치 형식 검사 통과 |
 
 최초 구현 검증 로그는 `tmp/fixed-pack-*.log`, 최신 main 통합 검증 로그는 `tmp/pr162-integration-*.log`, 브라우저 상세는 `tmp/fixed-pack-browser/result.json`에 남긴다. 임시 설치·로그·모의 저장소·빌드는 Git에서 제외한다. 재심사 준비용 로컬 UI 캡처는 `docs/pg-review/assets/`에 있고 가이드의 관련 캡처도 갱신했다. 실제 제출 증빙으로는 승인된 심사 환경에서 다시 확인해야 한다.
 
 별도 사용자용 미리보기는 위 QA 러너와 다른 **격리 파일 저장소 + `DEMO_MODE=1` + mock provider + `PAYMENT_CHECKOUT_DISABLED=1`** 구성이다. 실제 결제/외부 AI 호출은 꺼 두었고 홈·가격·가이드·이전 정책의 HTTP 200 및 주문 API의 `503 CHECKOUT_SUSPENDED`를 확인했다. 미리보기를 운영 배포 또는 실제 승인 테스트로 해석하지 않는다. QA 서버/스텁은 검사 후 중지한다.
 
-빌드에는 기존 middleware 명명 폐기 예정 경고, vinext 플러그인의 sourcemap/정적 분류 경고가 남는다. 이 검증은 기존 npm 의존성 취약점의 해소나 실제 Workers 호스팅 배포 성공을 증명하지 않는다.
+빌드에는 기존 middleware 명명 폐기 예정 경고, vinext 플러그인의 sourcemap/정적 분류 경고가 남는다. 이 검증은 기존 npm 의존성 취약점의 해소나 실제 Workers 호스팅 배포 성공을 증명하지 않는다. 통합 커밋 6052123의 GitHub Actions 세 워크플로와 Next 호스팅 프리뷰는 성공했지만 Workers 브랜치 프리뷰는 실패했다. 최근 이전 8개 병합 PR에서도 같은 실패 패턴이 있고 main 빌드는 성공했다. GitHub에는 원인 로그가 없어 운영자 확인이 필요하며 [통합 ADR](decisions/2026-11-27-pr162-main-integration.md)에 상세를 남겼다.
 
 ## 1. 실제 라우트 회귀 검사 범위
 

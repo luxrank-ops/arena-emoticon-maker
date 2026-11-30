@@ -30,3 +30,11 @@
 - Next/vinext 프로덕션 빌드를 순차 통과했고 Next typegen/typecheck를 다시 실행했다. 새 fixture를 쓰는 실제 production Next smoke는 62 passed / 0 failed다. 별도 QA 프로세스/스텁은 중지했다.
 - 통합 첫 전체 테스트는 main의 소스 문자열 검사(paidUnlock/hiResAt)와 PR의 strict 이행 경로(paidFrame/finalizedAt)가 달라 실패했다. 동일한 비용 통제를 검사하도록 정합화하고, 실제 route와 브라우저 동작 회귀를 추가해 재검증했다.
 - GitHub branch protection 상세 조회는 integration 권한의 HTTP403으로 읽지 못했다. 인증을 우회하거나 설정을 바꾸지 않고 일반 `gh pr merge 162 --merge`에 서버 정책 적용을 맡긴다. 통합 커밋 원격 체크와 실제 PR 병합 여부는 push 후 확인한다.
+
+## 원격 통합 체크 및 Workers 진단 (6052123)
+
+- GitHub Actions의 CI(타입·lint·전체 테스트·빌드/문서/감사), Payment readiness, Smoke는 모두 성공했고 호스팅 Next 프리뷰도 성공했다. 충돌은 해소되어 MERGEABLE이며 리뷰 차단 표시는 없다.
+- Workers 체크 `141702533521`, build `2ac2c9b9-03f5-4bc1-9554-df03d37418a4`는 다시 실패했다. GitHub output은 대시보드 링크뿐이고 annotations는 0개여서 원인을 확정하지 못했다. 실패를 성공으로 바꾸거나 체크를 비활성화하지 않는다.
+- PR #154~#161의 최근 8개 병합 PR도 모두 동일한 Workers **브랜치 프리뷰** 실패였고, 최신 main `8fe08a5`의 Workers build `5177592c-47bb-4b95-a46c-0eb49d300031`는 성공이다. 이번 코드만의 회귀라고 단정할 수 없는 기존 패턴이나, 정확한 원인·이번 main 배포 성공을 증명하지는 않는다.
+- 추가로 프리뷰 모드 Vite 컴파일, vinext deploy 설정 dry-run, production build의 `cf deploy --prebuilt --dry-run --no-provision` 검사를 통과했다(190 assets, gzip 약 1,611 KiB). **실제 업로드/배포/리소스 생성 없이** 검증했다. 처음 production dry-run에 preview 산출물을 넣었을 때는 도구가 올바르게 거부했고 production 산출물로 다시 검사했다.
+- 가맹점/운영 데이터/Cloudflare 인증값은 접근·변경하지 않았다. 실패 상세는 권한 있는 운영자가 위 build 로그에서 확인해야 한다. PR에 이 한계를 명시하고 **일반** `gh pr merge 162 --merge`만 허용한다. 서버가 필수 체크/리뷰로 거부하면 중지하며 admin·auto·체크 변경으로 우회하지 않는다. 실제 병합 여부/커밋은 PR 타임라인에서 최종 확인한다.
