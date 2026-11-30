@@ -5,12 +5,13 @@ import type { TossPaymentsWidgets, WidgetAgreementWidget, WidgetPaymentMethodWid
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { won } from '@/lib/pricing';
+import { BUSINESS } from '@/lib/business';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, portoneMethodOptions, type PaymentMethod } from '@/lib/payment-methods';
 import { isTWA } from '@/lib/twa';
 
-export function PayPanel({ orderId, amount, title, provider, clientKey, available, kind, storeId = '', channelKey = '', methods = ['CARD'], boundMethod, buyerEmail = '', buyerName = '', packId, packTitle }: {
+export function PayPanel({ orderId, amount, title, provider, clientKey, available, kind, storeId = '', channelKey = '', methods = ['CARD'], boundMethod, buyerEmail = '', buyerName = '', packId, packTitle, recoveryAvailable = true }: {
   orderId: string; amount: number; title: string; credits: number; provider: string; clientKey: string; available: boolean;
-  kind: 'subscription' | 'credits' | 'goods' | 'unlock'; storeId?: string; channelKey?: string; methods?: PaymentMethod[]; boundMethod?: PaymentMethod; buyerEmail?: string; buyerName?: string; packId?: string; packTitle?: string;
+  kind: 'subscription' | 'credits' | 'goods' | 'unlock'; storeId?: string; channelKey?: string; methods?: PaymentMethod[]; boundMethod?: PaymentMethod; buyerEmail?: string; buyerName?: string; packId?: string; packTitle?: string; recoveryAvailable?: boolean;
 }) {
   const router = useRouter();
   const [agree, setAgree] = useState(false);
@@ -116,7 +117,7 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
       {packId ? <Link href={`/studio/pack/${packId}`} className="mb-2 block font-black text-primary-dark underline">대상 팩: {packTitle || packId} · 12컷</Link> : null}
       <strong className="text-ink">이 주문에 지정된 12컷 팩 1개</strong>를 완성합니다. 무료로 확인한 4컷의 고화질 완성과 나머지 8컷 생성·워터마크 제거·투명 PNG/ZIP 저장이 포함됩니다(기존 12컷 미리보기 팩은 그 12컷의 고화질 완성). 다른 팩에 쓸 잔액·포인트·크레딧을 지급하지 않으며 자동 갱신되지 않습니다.
     </div> : null}
-    {!available ? <p role="status" className="mt-4 text-sm font-bold text-coralink">신규 결제를 진행할 수 없는 주문입니다. 기존 승인 결과는 결제 내역에서 확인·복구하거나 고객센터에 문의해 주세요.</p> : null}
+    {!available ? <p role="status" className="mt-4 text-sm font-bold text-coralink">신규 결제를 진행할 수 없는 주문입니다.{recoveryAvailable ? ' 기존 승인 결과는 결제 내역에서 확인·복구하거나 고객센터에 문의해 주세요.' : ' 지금은 기존 주문의 승인 확인·복구도 잠시 중단되어 있습니다(결제 저장소 이전 전). 구매 내역은 볼 수 있으며, 실제 승인 여부는 카드사·결제사 앱에서 확인한 뒤 고객센터로 문의해 주세요.'}</p> : null}
     {available && provider === 'toss' && !twaCreditBlocked ? <><div id="payment-method" className="mt-4" /><div id="payment-agreement" /></> : null}
     {available && provider === 'portone' && !twaCreditBlocked ? <>
       <fieldset className="mt-5" disabled={busy}>
@@ -147,6 +148,7 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
         <span><strong>[필수]</strong> 상품·금액을 확인했고, 결제 승인 후 지정한 팩의 고화질 완성과 디지털 콘텐츠 제공을 바로 시작하는 데 동의합니다. 제공이 시작된 부분의 청약철회는 법령상 제한될 수 있으나, 분리 가능한 미제공 부분·하자 등 법령상 권리는 별도입니다. <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">이용약관</Link> 및 <Link href="/refund" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">환불·청약철회 안내</Link>를 확인했습니다.</span>
       </label>
       {error ? <p role="alert" className="mt-3 rounded-lg border-2 border-coral/50 bg-coral/10 p-3 text-xs font-bold text-coralink">{error} <Link href="/billing" className="underline">승인 결과 확인 →</Link></p> : null}
+      <p className="mt-3 rounded-xl border border-line bg-white/70 p-3 text-[11px] leading-relaxed text-sub">판매·제공자는 {BUSINESS.name}(이모티학)이고, KG이니시스는 판매자가 아닌 결제대행사(PG)입니다. 카드 명세서 등 결제 청구는 KG이니시스 명의로 표시될 수 있습니다.</p>
       <button type="button" className="btn-primary mt-4 w-full !py-4" disabled={!available || !agree || busy || (provider === 'toss' && !ready)} onClick={() => void pay()}>{busy ? '결제 처리 중…' : `${won(amount)}원 1회 결제하기`}</button>
       <p className="mt-3 text-center text-[11px] leading-relaxed text-sub">결제 승인 후 해당 팩만 완성합니다. 사진이 이 탭에 없으면 같은 원본 사진을 다시 올려 주세요. 카드 정보는 앱에 저장하지 않습니다.</p>
     </>}

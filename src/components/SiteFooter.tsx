@@ -43,8 +43,8 @@ export async function SiteFooter() {
         <p className="max-w-3xl text-xs leading-relaxed text-sub">
           {tr(
             locale,
-            '생성 결과는 사진·스타일에 따라 달라질 수 있어요. 원본 사진은 저장하지 않으며, 얼굴 분석 정보는 생성 후 24시간 뒤 자동 파기됩니다.',
-            'AI results vary with the photo and selected style. Original photos are not stored; derived face-analysis data is deleted automatically 24 hours after generation.',
+            '생성 결과는 사진·스타일에 따라 달라질 수 있어요. 원본 사진은 저장하지 않으며, 생성에 쓰인 얼굴 분석 지표는 생성 후 24시간 뒤, 같은 사진으로 이어 만들기 위한 일관성 준비 정보(사진 해시·특징)는 유효기간 1시간 뒤 자동 파기됩니다.',
+            'AI results vary with the photo and selected style. Original photos are not stored; face-analysis metrics are deleted 24 hours after generation, and the consistency data used to continue the same photo (hash and features) expires after 1 hour.',
           )}
         </p>
         <details className="text-xs leading-relaxed text-sub" open>
@@ -53,8 +53,19 @@ export async function SiteFooter() {
             {tr(locale, '상호', 'Business')}: {BUSINESS.name} · {tr(locale, '대표', 'Representative')}: {BUSINESS.owner}<br />
             {tr(locale, '사업자등록번호', 'Business registration')}: {BUSINESS.regNo} · {tr(locale, '통신판매업신고', 'E-commerce registration')}: {BUSINESS.mailOrder || tr(locale, '정보 미입력', 'Not provided')}<br />
             {tr(locale, '주소', 'Address')}: {BUSINESS.address}<br />
+            {tr(locale, '호스팅 제공자', 'Hosting provider')}: Cloudflare, Inc. (Cloudflare Workers · KV)<br />
             {tr(locale, '문의', 'Contact')}: <a className="underline" href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> · {BUSINESS.tel}<br />
             {tr(locale, BUSINESS.supportHours, 'Weekdays 10:00–18:00 KST · Closed weekends and Korean public holidays')}
+          </p>
+          <p className="mt-2 text-[11px]">
+            <a
+              href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=2127700245"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-coralink underline"
+            >
+              {tr(locale, '공정거래위원회 사업자정보 확인', 'Business information lookup (FTC Korea)')}
+            </a>
           </p>
         </details>
         <p className="text-[11px] text-sub">© {new Date().getFullYear()} EmotiHak · AI-generated images may vary.</p>

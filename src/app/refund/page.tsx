@@ -12,8 +12,8 @@ export default function RefundPage() {
   return (
     <div className="wrap max-w-3xl py-12">
       <h1 className="h2">환불 · 청약철회 정책</h1>
-      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 11월 27일 · 버전 v1.2</p>
-      <p className="mt-3 text-xs leading-relaxed text-sub">기존 구매는 당시 조건과 관련 법령을 유지합니다. <Link href="/policies/refund-v1.1.txt" className="text-coralink underline">이전 환불 정책 v1.1</Link></p>
+      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 12월 1일 · 버전 v1.3</p>
+      <p className="mt-3 text-xs leading-relaxed text-sub">기존 구매는 당시 조건과 관련 법령을 유지합니다. <Link href="/policies/refund-v1.2.txt" className="text-coralink underline">이전 환불 정책 v1.2</Link> · <Link href="/policies/refund-v1.1.txt" className="text-coralink underline">v1.1</Link></p>
       <div className="mt-8 space-y-8 text-sm leading-relaxed text-sub">
         <section>
           <h2 className="text-base font-black text-ink">상품의 제공(배송) 기간</h2>
@@ -24,20 +24,38 @@ export default function RefundPage() {
           </ul>
         </section>
         <section>
+          <h2 className="text-base font-black text-ink">청약철회 기간의 기산점</h2>
+          <ul className="mt-3 list-disc space-y-2 pl-5">
+            <li><strong className="text-ink">기본:</strong> 계약내용에 관한 서면(전자문서 포함, 주문 확인 화면·이메일 안내 포함)을 받은 날부터 7일 이내입니다. 서면을 늦게 받은 경우에는 그 받은 날부터 7일 이내입니다.</li>
+            <li><strong className="text-ink">디지털 콘텐츠 공급이 더 늦은 경우:</strong> 공급받은 날 또는 공급이 시작된 날부터 7일 이내입니다.</li>
+            <li><strong className="text-ink">서면을 받지 못한 경우:</strong> 공급받은 날부터 3개월 이내이면서, 그 사실을 알았거나 알 수 있었던 날부터 30일 이내에 청약철회를 할 수 있습니다.</li>
+            <li><strong className="text-ink">표시·광고나 계약 내용과 다르게 제공된 경우:</strong> 공급받은 날부터 3개월 이내이면서 그 사실을 알았거나 알 수 있었던 날부터 30일 이내에 청약철회를 할 수 있습니다. 이 권리는 통상의 7일 기간과 별도로 적용됩니다.</li>
+          </ul>
+        </section>
+        <section>
+          <h2 className="text-base font-black text-ink">환급 기한과 지연배상</h2>
+          <ul className="mt-3 list-disc space-y-2 pl-5">
+            <li>적법한 청약철회를 접수하면 원칙적으로 결제한 수단으로 환급합니다. 재화를 반환받을 필요가 없는 디지털 콘텐츠는 청약철회를 접수한 날부터 <strong className="text-ink">3영업일 이내</strong>에 환급합니다. 실물 상품은 반환받은 날부터 3영업일 이내입니다.</li>
+            <li>환급을 지연하면 지연기간에 대해 관련 법령이 정한 지연배상금(연 15%)을 더해 지급합니다.</li>
+            <li>카드사·간편결제사·은행의 처리 일정에 따라 실제 취소·입금 표시까지 추가 시간이 걸릴 수 있습니다. 이 경우에도 회사는 법정 기한 안에 결제대행사에 환급을 요청하며, 진행 상황을 안내합니다.</li>
+          </ul>
+        </section>
+        <section>
           <h2 className="text-base font-black text-ink">먼저 확인해 주세요</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5">
             <li>신규 완성팩은 충전·구독 상품이 아니며, 자동 갱신되지 않습니다. 결제 전 상품·금액, 즉시 디지털 제공과 청약철회 안내를 별도 미선택 동의로 확인합니다.</li>
-            <li>기존에 구매한 유료 크레딧을 사용하지 않았다면 결제 후 7일 이내에 전액 청약철회를 신청할 수 있습니다. 일부를 사용했더라도 가분적인 미사용 부분은 청약철회 대상이 될 수 있습니다.</li>
+            <li>기존에 구매한 유료 크레딧을 사용하지 않았다면 위 기산점에 따른 기간 안에 전액 청약철회를 신청할 수 있습니다. 일부를 사용했더라도 가분적인 미사용 부분은 청약철회 대상이 될 수 있습니다.</li>
             <li>기존 잔액으로 팩을 만들 때는 선택한 컷 수만큼 차감됩니다. 신규 완성팩은 별도 크레딧을 차감하지 않습니다. 아직 이미지가 생성되지 않았거나 생성에 실패한 컷은 이용 내역을 확인해 처리합니다.</li>
-            <li>환불은 현재 앱에서 자동 신청·처리되지 않습니다. 고객센터로 접수하면 주문과 이용 내역을 확인해 처리하는 방식입니다.</li>
+            <li>환불은 현재 앱에서 자동 신청·처리되지 않습니다. 고객센터로 접수하면 주문과 이용 내역을 확인해 처리하는 방식이며, 접수·처리 결과는 이메일로 안내합니다.</li>
           </ul>
         </section>
         <section>
           <h2 className="text-base font-black text-ink">1. 지정한 12컷 완성팩</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5">
-            <li><strong className="text-ink">미제공·미사용:</strong> 결제 후 7일 이내 청약철회를 신청할 수 있습니다. 주문 상태·콘텐츠 제공 개시 여부를 확인한 뒤 원결제 취소로 처리합니다.</li>
+            <li><strong className="text-ink">미제공·미사용:</strong> 위 기산점에 따른 7일 이내에 청약철회를 신청할 수 있습니다. 주문 상태·콘텐츠 제공 개시 여부를 확인한 뒤 원결제 취소로 처리합니다.</li>
             <li><strong className="text-ink">제공이 시작된 경우:</strong> 사전 안내와 별도 동의 후 고화질 생성·워터마크 제거 등 디지털 제공이 시작된 부분은 법령상 청약철회가 제한될 수 있습니다. 단순히 결제됐다는 이유만으로 모든 권리를 배제하지 않습니다.</li>
             <li><strong className="text-ink">부분 미제공·하자:</strong> 12컷 중 분리 가능한 미제공 부분, 생성 실패, 표시·계약 내용과 다른 제공과 그 밖의 법령상 권리는 별도 확인합니다. 미완성 컷의 최초 고화질 완성은 추가 결제 없이 재시도하며 컷당 최대 3회 시도 후에도 실패하면 고객센터에서 재이행 또는 미제공분·전부 환불 가능 여부를 확인합니다.</li>
+            <li><strong className="text-ink">부분 환불 기준:</strong> 12컷이라는 이유만으로 1/12로 일률 산정하지 않습니다. 실제로 생성·제공된 컷 수와 범위, 팩 전체에서 차지하는 비중, 계약이 이행되지 않은 정도를 확인해 개별 안내합니다. 제공된 컷이 이미 메신저로 사용되어 원상회복이 어려운 경우에도 미제공분·하자에 대한 법령상 권리는 제한되지 않습니다.</li>
             <li>다른 팩으로의 전용이나 잔액 교환은 제공하지 않습니다. 환불을 위한 팩·권한의 종료 범위는 처리 전에 안내하며 다른 주문으로 취득한 권리는 회수하지 않습니다.</li>
           </ul>
         </section>
@@ -53,7 +71,7 @@ export default function RefundPage() {
         </section>
         <section>
           <h2 className="text-base font-black text-ink">3. 기존 유료 플랜 · 마켓 구독 (웹 신규 판매 종료)</h2>
-          <p className="mt-3">해당 결제의 유료 혜택을 사용하지 않았다면 결제 후 7일 이내 전액 청약철회를 신청할 수 있습니다. 일부 이용했더라도 법령상 가분적인 미제공 부분은 별도로 확인합니다.</p>
+          <p className="mt-3">해당 결제의 유료 혜택을 사용하지 않았다면 위 기산점에 따른 7일 이내에 전액 청약철회를 신청할 수 있습니다. 일부 이용했더라도 법령상 가분적인 미제공 부분은 별도로 확인합니다.</p>
           <p className="mt-2">즉시 해지 요청 시에는 결제한 이용기간을 기준으로 해지 요청 접수일의 다음 날부터 남은 일수를 계산합니다. 환불액은 실제 결제액 × 잔여 일수 ÷ 전체 이용 일수로 산정하고 원 미만은 절사합니다. 예를 들어 30일 중 20일이 남은 9,900원 상품은 6,600원입니다. 즉시 해지와 함께 해당 플랜의 유료 혜택과 미사용 플랜 크레딧은 종료·회수합니다. 다른 주문으로 구매한 크레딧과 무료 크레딧은 별도로 확인합니다. 7일 이내 가분적인 미제공 부분의 법령상 권리는 별도이며 같은 부분을 중복 환불하지 않습니다. 산정 내역과 종료일은 처리 전에 안내합니다.</p>
           <p className="mt-2">현재 앱에는 구독 해지·부분 환불을 직접 처리하는 기능이 없습니다. 고객센터에 요청해 주세요. 앱마켓 결제라면 해당 마켓의 절차도 확인해야 하며, 법령상 권리는 제한되지 않습니다.</p>
         </section>
@@ -76,9 +94,9 @@ export default function RefundPage() {
             <li><Link href="/support" className="font-bold text-coralink underline">고객센터</Link>{email ? <> 또는 <a href={`mailto:${email}`} className="font-bold text-coralink underline">{email}</a></> : null}로 환불 또는 해지를 요청해 주세요. {email ? null : '현재 환불 접수 연락처를 설정 중입니다.'}</li>
             <li>계정 이메일 또는 닉네임, 주문번호, 구매 상품과 결제일, 요청 사유를 알려 주세요. 장애라면 실패한 팩·컷과 발생 시각도 도움이 됩니다. 비밀번호, 카드번호 전체나 인증번호는 보내지 마세요.</li>
             <li>담당자가 결제·사용 내역과 적용 기준을 확인한 뒤 환불 가능 여부, 계산 내역, 크레딧·혜택 처리 및 진행 방법을 안내합니다. 환불 대상이 아닌 경우에도 이유와 이의 제기 방법을 안내합니다.</li>
-            <li>환불은 원칙적으로 결제한 수단으로 처리합니다. 적법한 청약철회의 환급은 법령상 기한에 따라 진행하며, 카드사·결제사에 실제 표시되기까지 추가 시간이 걸릴 수 있습니다.</li>
+            <li>환불은 원칙적으로 결제한 수단으로 처리합니다. 적법한 청약철회의 환급은 접수일부터 3영업일 이내에 진행하며, 지연 시 지연배상금을 더합니다. 카드사·결제사에 실제 표시되기까지 추가 시간이 걸릴 수 있습니다.</li>
           </ol>
-          <p className="mt-3">표시·광고 또는 계약 내용과 다르게 제공된 경우에는 통상적인 7일 규칙과 별도로 공급받은 날부터 3개월 이내이면서 해당 사실을 안 날 또는 알 수 있었던 날부터 30일 이내의 청약철회 가능 여부를 확인합니다. 분쟁이 해결되지 않으면 1372 소비자상담센터 등에 상담을 요청할 수 있습니다.</p>
+          <p className="mt-3">청약철회는 정해진 서식이 없어도 주문번호와 함께 청약철회 의사를 밝히면 접수됩니다. 서면·전자문서로 서식을 원하시면 고객센터에 요청해 주세요. 분쟁이 해결되지 않으면 1372 소비자상담센터 등에 상담을 요청할 수 있습니다.</p>
         </section>
         <section className="border-t border-line pt-5 text-xs">
           <h2 className="font-black text-ink">작성 시 참고한 자료</h2>

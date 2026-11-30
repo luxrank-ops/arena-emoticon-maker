@@ -12,7 +12,8 @@ import { pageMetadata } from '@/lib/seo';
 import { HERO_PHOTO_CUTS, STYLE_TILES } from '@/lib/photo-samples';
 
 // 홈 스타일 스트립 — '실사 짤'과 그림이 거의 같은 '실사 포토' 타일은 빼고 4개만 보여 준다.
-// (11가지 전체는 /studio/upload 의 스타일 단계에서 고른다)
+// (무료 7가지 전체는 /studio/upload 의 스타일 단계에서 고른다. 유료 11종은 과거 Pro 구매자 전용)
+
 const HOME_STYLE_TILES = STYLE_TILES.filter((tile) => tile.tone !== 'caricature').slice(0, 4);
 
 // 홈은 layout 의 기본 title·description·OG 를 그대로 쓰고, canonical 만 자기 참조로 고정한다.
@@ -22,7 +23,7 @@ export async function generateMetadata() {
 
 const steps = [
   { number: '01', title: '만들 팩 고르기', text: '기본 감정 팩, 2인 케미, 반려동물 집사 밈 중에서 골라요.' },
-  { number: '02', title: '사진 한 장 올리기', text: '얼굴이 잘 보이는 정면 사진이면 충분해요. 커플·반려 팩은 두 장이에요.' },
+  { number: '02', title: '사진 한 장 올리기', text: '얼굴이 잘 보이는 정면 사진 한 장이면 돼요. 2인 케미·커플 팩만 두 장이 필요해요.' },
   { number: '03', title: '4컷 먼저 확인', text: '고른 스타일로 4컷을 먼저 그려 드려요. 워터마크가 있어요.' },
   { number: '04', title: '12컷 완성·저장', text: '마음에 들면 잠금 해제로 나머지 8컷까지 받아 카톡에 보내요.' },
 ];
@@ -103,7 +104,7 @@ export default async function LandingPage({
       tile: 'from-[#5EEAD4] to-[#0E9F6E]',
       glow: 'shadow-[0_10px_22px_-12px_rgba(14,159,110,0.75)]',
       title: '내 이모티콘·굿즈',
-      desc: '만든 팩 확인·편집·실물 주문',
+      desc: '만든 팩 확인·편집·다운로드',
       cta: '내 팩 열기',
       href: '/studio/packs',
       badge: '',
@@ -256,7 +257,7 @@ export default async function LandingPage({
           <div>
             <p className="eyebrow">STYLE LIBRARY</p>
             <h2 id="tone-title" className="mt-2 text-lg font-extrabold tracking-[-0.025em] sm:text-xl">사진 그대로, 아니면 그림 스타일을 골라서</h2>
-            <p className="mt-1 text-xs leading-relaxed text-sub sm:text-sm">기본은 사진 그대로 쓰는 <b>실사 짤</b>이에요. 반려동물도 털 잔털을 다듬어 굵은 흰 테두리 다이컷 스티커로 오려요. AI로 그리면 무료 6가지, 결제하면 11가지 스타일이 모두 열려요.</p>
+            <p className="mt-1 text-xs leading-relaxed text-sub sm:text-sm">기본은 사진 그대로 쓰는 <b>실사 짤</b>이에요. 반려동물도 털 잔털을 다듬어 굵은 흰 테두리 다이컷 스티커로 오려요. AI로 그리는 6가지 스타일은 무료 4컷으로 먼저 확인하고, 마음에 들면 지금 고른 그 팩의 12컷만 1회 결제로 완성해요.</p>
           </div>
           <Link href="/studio/upload" className="group inline-flex items-center gap-1 text-xs font-black text-primary-dark">
             사진으로 만들기

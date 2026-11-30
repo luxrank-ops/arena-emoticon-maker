@@ -3,7 +3,7 @@ import { bypassesRateLimit } from '@/lib/admin-access';
 import { validateAuthRequest } from '@/lib/auth-api';
 import { CheckoutError, confirmCheckout } from '@/lib/checkout';
 import { fail, handleError, ok } from '@/lib/api';
-import { paymentsUnavailable, paymentsUnavailableResponse } from '@/lib/payments';
+import { paymentConfirmationUnavailableResponse, paymentsUnavailable } from '@/lib/payments';
 import { getCurrentUser } from '@/lib/session';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/ratelimit';
 
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     const user = await getCurrentUser();
     const limited = enforceRateLimit(user.id, 'confirm', RATE_LIMITS.confirm);
     if (limited && !bypassesRateLimit(user)) return limited;
-    if (paymentsUnavailable()) return paymentsUnavailableResponse();
+    if (paymentsUnavailable()) return paymentConfirmationUnavailableResponse();
     const body = schema.parse(await req.json());
     const result = await confirmCheckout(user.id, body);
     return ok(result);

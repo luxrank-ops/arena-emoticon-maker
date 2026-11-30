@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { fixedPackSaleReady } from '@/lib/fixed-pack';
+import { BUSINESS } from '@/lib/business';
 import { isOrderPayable } from '@/lib/pricing';
 import { PaymentOrderAction } from '@/components/payments/PaymentOrderAction';
 import { PayPanel } from '@/components/payments/PayPanel';
 import { CheckoutPending } from '@/components/payments/CheckoutPending';
 import { getCurrentUser } from '@/lib/session';
 import { withDB, withPaymentDB } from '@/lib/store';
-import { checkoutSuspended, paymentProvider, paymentsUnavailable, portoneClientConfig } from '@/lib/payments';
+import { checkoutSuspended, paymentConfirmationAvailable, paymentProvider, paymentsUnavailable, portoneClientConfig } from '@/lib/payments';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
 
   const targetPack = order.packId ? await withPaymentDB((db) => db.packs.find((pack) => pack.id === order!.packId && pack.userId === user.id) ?? null) : null;
   const portone = portoneClientConfig();
+  const canRecover = paymentConfirmationAvailable();
   // KG이니시스 V2는 구매자 이메일이 필수라, 로그인 회원은 가입 이메일을 기본값으로 넘긴다.
   const account = await withDB((db) => db.accounts.find((a) => a.userId === user.id) ?? null);
 
@@ -63,14 +65,16 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
         available={!paymentsUnavailable() && !checkoutSuspended() && order.status === 'PENDING' && order.provider === paymentProvider() && isOrderPayable(order) && !!targetPack && !targetPack.unlockedAt && fixedPackSaleReady(targetPack) && (!order.paymentKey || (order.provider === 'portone' && order.checkoutVersion === 2))}
         buyerEmail={account?.email ?? ''}
         buyerName={account?.name ?? ''}
+        recoveryAvailable={canRecover}
       />
 
-      {order.status === 'PENDING' && order.paymentKey ? <div className="card-flat mt-4 p-4"><p className="text-xs text-sub">결제를 시작한 주문입니다. 다시 결제하기 전에 승인 결과를 먼저 확인해 주세요. 같은 주문의 결제 식별자는 바뀌지 않습니다.</p><PaymentOrderAction orderId={order.id} hasPaymentKey /></div> : null}
+      {order.status === 'PENDING' && order.paymentKey ? <div className="card-flat mt-4 p-4"><p className="text-xs text-sub">결제를 시작한 주문입니다. 다시 결제하기 전에 승인 결과를 먼저 확인해 주세요. 같은 주문의 결제 식별자는 바뀌지 않습니다.</p><PaymentOrderAction orderId={order.id} hasPaymentKey recoveryAvailable={canRecover} /></div> : null}
       {order.status === 'PAID' ? <Link href={order.packId ? `/studio/pack/${order.packId}` : '/billing'} className="btn-primary mt-4 inline-flex">구매한 결과 확인</Link> : null}
 
       <div className="mt-6 space-y-2 text-[11px] leading-relaxed text-sub">
         <p>· 결제 승인이 완료되어야 주문이 접수됩니다. 카드 정보는 이모티학에 저장되지 않습니다.</p>
-        <p>· {order.kind === 'goods' ? '결제 후 운영자가 주문을 확인합니다.' : order.kind === 'unlock' ? '결제 승인 후 해당 팩의 최초 고화질 완성을 진행합니다. 12컷 완성 후 PNG·ZIP으로 저장할 수 있습니다.' : '신규 판매가 종료된 상품입니다. 이미 승인된 기존 구매의 확인·복구는 결제 내역에서 진행해 주세요.'}</p>
+        <p>· 판매·제공자는 {BUSINESS.name}(이모티학)이며, KG이니시스는 판매자가 아닌 결제대행사(PG)입니다. 카드 명세서 등 결제 청구는 KG이니시스 명의로 표시될 수 있습니다.</p>
+        <p>· {order.kind === 'goods' ? '결제 후 운영자가 주문을 확인합니다.' : order.kind === 'unlock' ? '결제 승인 후 해당 팩의 최초 고화질 완성을 진행합니다. 12컷 완성 후 PNG·ZIP으로 저장할 수 있습니다.' : canRecover ? '신규 판매가 종료된 상품입니다. 이미 승인된 기존 구매의 확인·복구는 결제 내역에서 진행해 주세요.' : '신규 판매가 종료된 상품입니다. 기존 주문의 승인 결과 확인·복구는 잠시 중단되어 있으니 카드 승인 여부를 카드사·결제사 앱에서 확인한 뒤 고객센터로 문의해 주세요.'}</p>
         <p>
           · 환불 규정은 <Link href="/refund" className="text-coralink underline">환불·청약철회 정책</Link>을
           따릅니다.
