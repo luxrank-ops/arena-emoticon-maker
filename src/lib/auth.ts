@@ -6,7 +6,7 @@ import { AUTH_COOKIE, ADMIN_USER_ID, hashSessionToken } from '@/lib/session';
 import { ADMIN_NICKNAME } from '@/lib/admin-config';
 import { adminLoginAnyIdentifier, matchesAdminPasscode } from '@/lib/admin-access';
 import { PLANS } from '@/lib/pricing';
-import { uid, withDB } from '@/lib/store';
+import { withDB } from '@/lib/store';
 
 const scrypt = promisify(scryptCallback);
 export { ADMIN_NICKNAME };
@@ -66,7 +66,6 @@ export async function signup(input: z.infer<typeof signupSchema>) {
     }
     db.users.push({ id: userId, name: input.nickname, plan: 'FREE', credits: PLANS.FREE.credits, role: 'user', createdAt: now, lastGrantAt: now });
     db.accounts.push({ userId, email: input.email, name: input.name, nickname: input.nickname, nicknameKey: key, birthDate: input.birthDate, gender: input.gender, passwordHash, consentAt: now });
-    db.credits.push({ id: uid('cr'), userId, delta: PLANS.FREE.credits, reason: 'SIGNUP_BONUS', balanceAfter: PLANS.FREE.credits, createdAt: now });
   });
   await createSession(userId);
 }

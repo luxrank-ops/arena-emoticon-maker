@@ -88,7 +88,7 @@ export function SheetPicker({
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [needPhoto, setNeedPhoto] = useState(false);
   const [photoTick, setPhotoTick] = useState(0);
-  // 무료 미리보기 팩 — 오늘 남은 미리보기 팩 수(서버 카운터)
+  // 무료 미리보기 팩 — 계정의 남은 미리보기 팩 수(생애 서버 카운터)
   const [previewLeft, setPreviewLeft] = useState(trialStatus?.previewPacksLeft ?? 0);
   const [previewBusy, setPreviewBusy] = useState(false);
   // 대사 글자체 — 4종 중 하나를 고르면 이 팩의 모든 컷 기본 서체가 된다.
@@ -428,7 +428,7 @@ export function SheetPicker({
           <ul className="mt-4 grid gap-1.5 text-[12px] leading-relaxed text-ink/80 sm:grid-cols-2">
             <li>· {t('먼저 4컷을 워터마크로 확인 (2×2 · 계정당 1회)', 'See 4 cuts watermarked first (2×2, once per account)')}</li>
             <li>· {t('마음에 들면 ₩5,900에 잠금 해제 — 나머지 8컷까지 12컷 완성 (2인 케미 ₩7,900 · 반려동물 ₩6,900)', 'Unlock from ₩5,900 — the remaining 8 cuts finish all 12 (duo ₩7,900 · pet ₩6,900)')}</li>
-            <li>· {t('친구 초대 1명당 3컷 무료 해제', '3 free cuts per invited friend')}</li>
+            <li>· {t('충전 잔액·크레딧 지급 없이 그 팩만 1회 결제', 'Pay once for that pack, without top-ups or credit grants')}</li>
             <li>· {t('잠금 해제 후 고화질·투명 PNG·ZIP', 'High-res transparent PNG & ZIP after unlock')}</li>
           </ul>
 
@@ -456,8 +456,10 @@ export function SheetPicker({
             <Link href={lp('/quotes')} className="btn-ghost !px-4 !py-2 text-xs">{t('대사 스튜디오 바로 쓰기', 'Try the quote studio')}</Link>
           </div>
         </div>
-      ) : (
+      ) : null}
+      {!trial || credits >= 12 ? (
       <div className="card p-5">
+        {!unlimited ? <p className="mb-4 rounded-xl border border-line bg-cream p-3 text-xs leading-relaxed text-sub">{t('기존 잔액으로 제작 · 새 결제가 아닙니다. 선택한 컷 수만큼 기존 잔액을 사용하며 신규 충전은 없습니다. 아래 제작으로 만든 팩은 완성권을 다시 구매하지 않습니다.', 'Create with an existing balance, not a new payment. The selected cut count is deducted. No top-ups or separate pack purchase are required.')}</p> : null}
         {formatInfo ? (
           <div className="mb-4 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3">
             <p className="text-sm font-black">{formatInfo.emoji} {locale === 'en' ? formatInfo.labelEn : formatInfo.label}</p>
@@ -615,7 +617,7 @@ export function SheetPicker({
           </p>
         ) : null}
 
-        <button className="btn-primary mt-4 w-full !py-4" disabled={!chosenReady || busy || (composition === 'comic' && comicIds.length !== size) || (composition === 'preset' && presetIds.length !== size)} onClick={create}>
+        <button className="btn-primary mt-4 w-full !py-4" disabled={!chosenReady || busy || (!unlimited && credits < size) || (composition === 'comic' && comicIds.length !== size) || (composition === 'preset' && presetIds.length !== size)} onClick={create}>
           {busy
             ? t('팩 만드는 중…', 'Creating your pack…')
             : chosenReady
@@ -628,7 +630,7 @@ export function SheetPicker({
           {t('컷은 한 장씩 AI가 그리며, 완성되는 순서대로 팩에 나타납니다', 'AI draws each cut individually, and finished stickers appear in your pack as they become ready')}
         </p>
       </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -280,7 +280,7 @@ export default async function SeasonPage({
   const openNow = views.filter((view) => view.stage === 'open');
 
   return (
-    <main className="pb-16">
+    <div className="pb-16">
       <section className="relative isolate overflow-hidden">
         <div aria-hidden="true" className="mesh-hero pointer-events-none absolute inset-0 -z-10" />
         <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 -z-10" />
@@ -407,10 +407,10 @@ export default async function SeasonPage({
             <li>· {t('오픈일 00:00(KST)이 되면 홈·만들기 허브의 카드가 자동으로 ‘오픈’으로 바뀌어요.', 'At 00:00 KST on opening day the cards switch to open automatically.')}</li>
             <li>· {t('`/studio/photo`의 시즌 소품 잠금이 풀려 사진에 바로 얹을 수 있어요.', 'Season props unlock in /studio/photo and can be added to your photo.')}</li>
             <li>· {t('AI 컷 만들기의 시즌 악세사리(산타 모자·루돌프 뿔 등)도 함께 열려요.', 'Season AI accessories (Santa hat, reindeer antlers) unlock too.')}</li>
-            <li>· {t('가격은 기존과 같아요 — 12컷 완성권 5,900원, 크레딧 팩 동일.', 'Pricing stays the same: ₩5,900 per 12-cut completion.')}</li>
+            <li>· {t('지정한 일반 12컷 완성팩 5,900원 · 충전·자동 갱신 없음.', 'Pricing stays the same: ₩5,900 per 12-cut completion.')}</li>
           </ul>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

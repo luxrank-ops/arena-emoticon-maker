@@ -22,6 +22,10 @@ if (provider === 'portone') {
     else if (placeholder(name)) fail(`${name}에 예시·스텁 값을 사용할 수 없습니다.`);
     else pass(`${name} 확인`);
   }
+  const easyPay = value('PORTONE_APPROVED_EASY_PAY_PROVIDERS').split(',').map((method) => method.trim().toUpperCase()).filter(Boolean);
+  if (easyPay.some((method) => !['NAVERPAY', 'TOSSPAY'].includes(method))) fail('간편결제 허용 목록에 지원하지 않는 코드가 있습니다. NAVERPAY,TOSSPAY만 설정할 수 있습니다.');
+  if (easyPay.length) warn('간편결제 수단을 설정했습니다. 해당 상점/MID의 서면 승인·채널 지원은 자동 검증되지 않습니다.');
+  else pass('간편결제 미활성: 기본 카드 전용');
   if (present('PORTONE_STORE_ID') && !value('PORTONE_STORE_ID').startsWith('store-')) fail('PORTONE_STORE_ID 형식이 올바르지 않습니다.');
   if (present('PORTONE_CHANNEL_KEY') && !value('PORTONE_CHANNEL_KEY').startsWith('channel-key-')) fail('PORTONE_CHANNEL_KEY 형식이 올바르지 않습니다.');
 }
@@ -43,10 +47,12 @@ const firestore = ['FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRI
 const kv = ['KV_REST_API_URL', 'KV_REST_API_TOKEN'].every(present);
 const backend = value('STORE_BACKEND') || 'auto';
 if (!['auto', 'firestore', 'kv', 'file'].includes(backend)) fail('STORE_BACKEND는 auto, firestore, kv 중 하나여야 합니다.');
+if (backend === 'auto' && !testMode) fail('운영 결제는 STORE_BACKEND=firestore 또는 kv를 명시하세요. auto가 CF KV 바인딩을 선택하면 CAS가 없어 차단됩니다. 기존 데이터 이관 없이 전환하면 안 됩니다.');
 if (backend === 'file') fail('결제는 파일 저장소를 사용할 수 없습니다. Firestore 또는 KV CAS가 필요합니다.');
 if (backend === 'firestore' && !firestore) fail('STORE_BACKEND=firestore이지만 FIREBASE_* 설정이 완전하지 않습니다.');
 if (backend === 'kv' && !kv) fail('STORE_BACKEND=kv이지만 KV_REST_API_URL/TOKEN 설정이 완전하지 않습니다.');
 if (backend === 'auto' && !firestore && !kv) fail('영속 결제 저장소가 없습니다. Firestore 또는 KV CAS를 설정해야 합니다.');
+if (kv && !firestore) warn('Redis 메타 설정 외에 영속 이미지 저장소(CF STORE_KV 또는 Firestore)가 필요합니다. 런타임 바인딩·기존 이미지 이관을 별도 검증하세요.');
 if ((firestore || kv) && backend !== 'file') pass(`영속 결제 저장소 설정 확인 (${backend})`);
 if (['FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY'].some(present) && !firestore) fail('FIREBASE_* 값이 일부만 설정되어 있습니다.');
 if (['KV_REST_API_URL', 'KV_REST_API_TOKEN'].some(present) && !kv) fail('KV_REST_API_URL/TOKEN 값이 일부만 설정되어 있습니다.');
@@ -93,10 +99,11 @@ for (const message of passes) console.log(`  ✓ ${message}`);
 for (const message of warnings) console.log(`  ! ${message}`);
 for (const message of failures) console.error(`  ✗ ${message}`);
 console.log('\n사람이 직접 확인해야 하는 항목 (자동 검사 대체 불가):');
-console.log('  □ 토스 상점 심사·계약, 실제 도메인, 카드 기반 결제 외 수단 비활성화');
-console.log('  □ 같은 상점의 키 쌍, Secret 저장소 등록, 실제 테스트 결제와 PC·모바일 인증');
+console.log('  □ 지정한 12컷 팩 3종만 신규 판매, 크레딧·Pro 신규 주문/준비 차단 및 기존 구매 권리 보존');
+console.log('  □ 포트원 → KG이니시스 해당 상점 재심사·계약, 실제 도메인과 승인 수단 설정 (다른 PG로 임의 전환 금지)');
+console.log('  □ 같은 상점의 스토어/채널/Secret, LIVE·TEST 구분, PC·모바일 승인·리디렉션·취소 검증');
 console.log('  □ 사업자·통신판매 정보의 정확성, 고객센터 응대, 환불정책 법률 검토와 시행일');
-console.log('  □ 원격 저장소 연결·장애 테스트, 토스 거래와 원장 대사, 미지급·환불 운영 훈련');
+console.log('  □ Firestore 또는 Redis EVAL CAS 연결·장애 테스트, 기존 CF KV 데이터 백업·이관 검증 (CF KV 단독은 결제 차단), 승인·제공 대사');
 console.log('  □ 정기결제·자동 환불·가상계좌·굿즈를 활성화하지 않았는지 최종 확인');
 
 if (failures.length) {

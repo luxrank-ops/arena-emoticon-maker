@@ -1,6 +1,6 @@
 import { accessoryById } from '@/lib/accessories';
 import { createHash } from 'node:crypto';
-import { AI_ADMIN_ONLY_MESSAGE, aiAccess, bypassesRateLimit, isUnlimited } from '@/lib/admin-access';
+import { AI_ADMIN_ONLY_MESSAGE, aiAccess, bypassesRateLimit, effectivePlan, isUnlimited } from '@/lib/admin-access';
 import { consumeTrialImage, TRIAL_MESSAGES, TRIAL_VARIANT_KEYS, trialIpHash, trialToneAllowed } from '@/lib/free-trial';
 import { buildCharacterSheet } from '@/lib/ai/character-sheet';
 import { preparedSchema } from '@/lib/ai/consistency';
@@ -10,15 +10,17 @@ import { PHOTO_STICKER_SCENES } from '@/lib/photo-stickers';
 import { z } from 'zod';
 import { fail, handleError, ok, photoInputError } from '@/lib/api';
 import { getCurrentUser } from '@/lib/session';
-import { logEvent, uid, withDB } from '@/lib/store';
+import { logEvent, uid, withDB, withPaymentDB } from '@/lib/store';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/ratelimit';
 import { RenderError, renderWithGemini } from '@/lib/ai/gemini-render';
 import { isCharacterDesignSheet } from '@/lib/ai/character-sheet';
 import type { CharacterDesignSheet } from '@/lib/ai/character-sheet';
 import { formatCutByTemplate, packFormatById } from '@/lib/pack-formats';
-import { deleteImage, loadImage, newImageId, saveImage } from '@/lib/images';
+import { deleteImage, hasPersistentImageStore, loadImage, newImageId, saveImage } from '@/lib/images';
 import { applyCredits, CreditError } from '@/lib/credits';
 import type { Emotion, Tone } from '@/lib/types';
+import { consumeLegacySetup } from '@/lib/legacy-generation';
+import { reserveFinalRender } from '@/lib/fixed-pack';
 import { previewFrameLocked } from '@/lib/packs';
 import { consumePlayGeneration } from '@/lib/play-usage';
 
@@ -93,7 +95,6 @@ export async function POST(req: Request) {
     // 관리자 전용 기간에는 일반 방문자를 막되, 무료 체험(1~2컷)이 열려 있으면 'trial' 로 통과시킨다.
     //  · trial 은 아래에서 사용자·IP·전체 상한을 소비하고, 팩 컷(frame)은 만들 수 없다.
     const access = aiAccess(user);
-    if (access === 'blocked') return fail('AI_ADMIN_ONLY', AI_ADMIN_ONLY_MESSAGE, 403);
 
     const body = schema.parse(await req.json());
     const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(body.photo);
@@ -110,6 +111,7 @@ export async function POST(req: Request) {
     });
     if (!identityGuidance) return fail('CONSISTENCY_REQUIRED', '사진이 바뀌었거나 준비가 만료됐어요. 사진을 다시 확인해 주세요.', 409);
     const target = body.target;
+    if (target.kind === 'frame' && target.force && target.finalize) return fail('INVALID_INPUT', '고화질 완성과 별도 다시 그리기는 함께 요청할 수 없습니다.', 422);
 
     if (target.kind === 'frame' && target.accessoryIds && !target.force && !target.finalize) {
       return fail('INVALID_INPUT', '악세사리를 적용하려면 다시 그려야 합니다', 422);
@@ -122,18 +124,21 @@ export async function POST(req: Request) {
         if (!pack) throw Object.assign(new Error('컷을 찾을 수 없습니다'), { code: 'FRAME_NOT_FOUND' });
         const frame = pack.frames.find((f) => f.id === target.frameId)!;
         if (frame.hiddenAt) throw Object.assign(new Error('컷을 찾을 수 없습니다'), { code: 'FRAME_NOT_FOUND' });
+        const paidAccess = !!pack.unlockedAt || pack.creditsSpent > 0 || isUnlimited(user) || effectivePlan(user) !== 'FREE';
         // 무료 미리보기 팩: 무료로 그리는 앞 4컷을 넘어선 컷은 잠금 해제 전에 만들지 않는다 (원가 방어).
         //  · 화면은 잠금 컷을 요청하지 않지만, 직접 호출로 12컷을 모두 그려 받는 우회를 서버에서 막는다.
-        if (previewFrameLocked(pack, frame)) {
+        if (!paidAccess && previewFrameLocked(pack, frame)) {
           throw Object.assign(new Error(TRIAL_MESSAGES.previewCutsLocked), { code: 'PREVIEW_CUT_LOCKED' });
         }
         const sheet = db.sheets.find((s) => s.id === pack.sheetId && s.userId === user.id);
         const chosenImageId = pack.characterReferenceImageId ?? sheet?.variants.find((variant) => variant.key === sheet.chosenKey)?.imageId;
-        /** 미리보기 팩을 결제로 잠금 해제한 뒤의 마무리 렌더 — 체험 한도·스타일 제한·과금 대상이 아니다. */
-        const paidUnlock = !!pack.preview && !!pack.unlockedAt;
-        /** 잠금 해제 후 아직 고화질로 다시 그리지 않은 미리보기 컷 */
-        const needsFinalize = !!target.finalize && paidUnlock && !frame.hiResAt && !!frame.imageId;
-        if (frame.imageId && !target.force && !needsFinalize) return { existing: frame.imageId as string };
+        if (target.finalize && (!pack.preview || !paidAccess)) throw Object.assign(new Error('구매한 미리보기 팩의 고화질 완성만 요청할 수 있습니다.'), { code: 'PACK_NOT_UNLOCKED' });
+        const fulfilling = paidAccess && !target.force && (pack.preview
+          ? !frame.imageId || !(frame.finalizedAt || frame.hiResAt)
+          : pack.creditsSpent > 0 && !frame.imageId);
+        // finalize 재전송은 이미 제공한 결과를 반환한다. 사용자 플래그만으로 무료 재생성하지 않는다.
+        if (frame.imageId && !target.force && !fulfilling) return { existing: frame.imageId as string };
+
         // 표정·포즈 프리셋을 고른 컷이면 표정·포즈·이펙트를 그대로 프롬프트에 넣는다.
         const framePreset = presetById(frame.presetId);
         return {
@@ -150,14 +155,13 @@ export async function POST(req: Request) {
           accessoryIds: target.accessoryIds ?? frame.accessoryIds ?? [],
           chosenImageId,
           variantNote: undefined as string | undefined,
-          charged: !!target.force && !target.finalize && !isUnlimited(user),
+          charged: !!target.force && !isUnlimited(user),
+          fulfilling,
+          paidAccess,
           previousImageId: frame.imageId as string | undefined,
           /** 무료 미리보기 팩: Flash 모델로 그리고 내보내기는 잠긴다 */
-          previewPack: !!pack.preview && !pack.unlockedAt,
-          /** 잠금 해제한 미리보기 팩 — 나머지 컷·고화질 마무리를 체험 한도 없이 그린다 */
-          paidUnlock,
-          finalizeTarget: needsFinalize,
-          quality: (pack.preview && pack.unlockedAt ? 'final' : pack.preview ? 'preview' : 'final') as 'preview' | 'final',
+          previewPack: !!pack.preview && !paidAccess,
+          quality: (pack.preview && !paidAccess ? 'preview' : 'final') as 'preview' | 'final',
           isPreviewPack: !!pack.preview,
           format: pack.format,
           textMode: pack.textMode ?? 'baked',
@@ -240,15 +244,23 @@ export async function POST(req: Request) {
       return ok({ imageId: plan.existing, imageUrl: `/api/images/${plan.existing}` });
     }
 
-    // 무료 체험은 미리보기 팩의 무료 4컷만 만들 수 있다 (컷 상한은 free-trial 카운터가 막는다).
-    //  · 결제로 잠금 해제한 미리보기 팩은 유료 완성 단계이므로 체험 한도와 무관하게 마무리한다.
-    const paidUnlock = plan.kind === 'frame' && 'paidUnlock' in plan && plan.paidUnlock === true;
-    if (access === 'trial' && !paidUnlock && plan.kind === 'frame' && !('previewPack' in plan && plan.previewPack)) {
+    const fulfilling = plan.kind === 'frame' && 'fulfilling' in plan && plan.fulfilling;
+    const paidFrame = plan.kind === 'frame' && ('paidAccess' in plan && plan.paidAccess || plan.charged);
+    if (paidFrame && process.env.NODE_ENV === 'production' && !hasPersistentImageStore()) {
+      return fail('IMAGE_STORE_UNAVAILABLE', '유료 결과를 안전하게 보관할 수 없어 생성을 잠시 멈췄습니다. 추가 결제 없이 잠시 후 다시 시도하거나 고객센터에 문의해 주세요.', 503);
+    }
+    // 유료 결과 이행은 무료 미리보기 예산과 분리한다. 무료 체험 4컷을 소진한 뒤 구매해도 지정 12컷을 완성할 수 있어야 한다.
+    const legacySetup = access !== 'full' && plan.kind === 'sheet' && user.credits >= 12;
+    if (access === 'blocked' && !paidFrame && !legacySetup) return fail('AI_ADMIN_ONLY', AI_ADMIN_ONLY_MESSAGE, 403);
+    const needsTrialBudget = access === 'trial' && !paidFrame && !legacySetup;
+
+    // 무료 체험은 미리보기 팩의 컷만 만들 수 있다 (체험 컷 상한은 free-trial 카운터가 막는다).
+    if (needsTrialBudget && plan.kind === 'frame' && !('previewPack' in plan && plan.previewPack)) {
       return fail('TRIAL_ONLY', TRIAL_MESSAGES.packBlocked, 403);
     }
 
-    // 무료 체험 제한 — 스타일(실사 스티커 제외)과 시안 1장. 결제한 완성 단계에는 적용하지 않는다.
-    if (access === 'trial' && !paidUnlock) {
+    // 무료 체험 제한 — 스타일(실사 스티커 제외)과 시안 1장.
+    if (needsTrialBudget) {
       if (!trialToneAllowed(plan.tone)) return fail('TRIAL_TONE_LIMITED', TRIAL_MESSAGES.toneBlocked, 403);
       if (plan.kind === 'sheet' && !(TRIAL_VARIANT_KEYS as readonly string[]).includes(plan.variantKey)) {
         return fail('TRIAL_ONLY', '무료 체험에서는 시안 1장만 만들 수 있어요.', 403);
@@ -287,6 +299,26 @@ export async function POST(req: Request) {
       secondPhoto = { mimeType: secondMatch[1], base64: secondMatch[2] };
     }
 
+    const finalLeaseId = uid('final');
+    if (fulfilling && plan.kind === 'frame') {
+      const reservation = await withPaymentDB((db) => {
+        const pack = db.packs.find((item) => item.id === plan.packId && item.userId === user.id);
+        if (!pack || (!pack.unlockedAt && pack.creditsSpent <= 0 && !isUnlimited(user) && effectivePlan(user) === 'FREE')) return { status: 'not_found' };
+        const status = reserveFinalRender(pack, plan.frameId, finalLeaseId, Date.now());
+        // Preserve a pack completed under an existing paid plan after its term ends.
+        // Admin/Play full access is not a new permanent per-pack purchase grant.
+        if ((status === 'reserved' || status === 'complete') && !pack.unlockedAt && !isUnlimited(user) && effectivePlan(user) !== 'FREE') {
+          pack.unlockedAt = new Date().toISOString();
+          logEvent(db, user.id, 'pack_unlocked', { packId: pack.id, source: 'legacy-plan' });
+        }
+        return { status, imageId: pack.frames.find((item) => item.id === plan.frameId)?.imageId };
+      });
+      if (reservation.status === 'complete' && reservation.imageId) return ok({ imageId: reservation.imageId, imageUrl: `/api/images/${reservation.imageId}` });
+      if (reservation.status === 'busy') return fail('FINAL_RENDER_BUSY', '이 컷은 이미 고화질 완성 중입니다. 잠시 후 다시 확인해 주세요.', 409);
+      if (reservation.status === 'support') return fail('FINAL_RENDER_SUPPORT', '이 컷의 고화질 완성에 도움이 필요합니다. 추가 구매 없이 주문번호와 컷 번호로 고객센터에 문의해 주세요.', 409);
+      if (reservation.status !== 'reserved') return fail('FRAME_NOT_FOUND', '구매한 컷을 찾을 수 없습니다.', 404);
+    }
+
     // 2) 다시 그리기면 먼저 차감 (잔액 부족이면 생성하지 않는다)
     const chargeRef = uid('rd');
     if (plan.charged) {
@@ -300,16 +332,17 @@ export async function POST(req: Request) {
         });
       } catch (e) {
         if (e instanceof CreditError && e.code === 'INSUFFICIENT') {
-          return fail('QUOTA_EXCEEDED', '크레딧이 부족합니다. 충전하거나 플랜을 업그레이드해 주세요', 402);
+          return fail('QUOTA_EXCEEDED', '추가 AI 다시 그리기는 기존 보유 크레딧으로만 이용할 수 있습니다. 신규 충전은 제공하지 않습니다. 구매한 팩의 최초 고화질 완성은 추가 차감 없이 팩 화면에서 진행해 주세요.', 402);
         }
         throw e;
       }
     }
 
+    let finalPersisted = false;
     try {
+      if (legacySetup) await consumeLegacySetup(user.id);
       // 무료 체험은 실제 생성 직전에 상한을 1회 소비한다 (실패한 호출도 원가 방어를 위해 시도로 센다).
-      //  · 결제로 잠금 해제한 팩의 마무리(나머지 8컷·고화질 재생성)는 유료 단계라 체험 한도에서 제외한다.
-      const trial = access === 'trial' && !paidUnlock
+      const trial = needsTrialBudget
         ? await consumeTrialImage({ userId: user.id, ipHash: trialIpHash(req) }, plan.kind === 'preview' || (plan.kind === 'frame' && ('previewPack' in plan) && plan.previewPack) ? 'cut' : 'image')
         : null;
       // 실제 AI 생성이 필요하고 참조·요금 검증이 끝난 뒤에만 공정 이용 1회를 소비한다.
@@ -350,20 +383,22 @@ export async function POST(req: Request) {
       await saveImage(imageId, user.id, imageData);
 
       let hiddenAfterGeneration = false;
-      await withDB((db) => {
+      const persistResult = fulfilling || paidFrame ? withPaymentDB : withDB;
+      await persistResult((db) => {
         if (plan.kind === 'frame') {
           const pack = db.packs.find((p) => p.id === plan.packId && p.userId === user.id);
           const frame = pack?.frames.find((f) => f.id === plan.frameId);
-          if (!frame || frame.hiddenAt) hiddenAfterGeneration = true;
+          if (!frame || frame.hiddenAt || (fulfilling && frame.finalRenderLease?.id !== finalLeaseId)) hiddenAfterGeneration = true;
           else {
             frame.imageId = imageId;
             frame.accessoryIds = plan.accessoryIds;
-            // 잠금 해제 뒤 고화질(최종 품질)로 그린 시각을 컷에 남긴다.
-            //  · 화면은 이 값을 보고 아직 Flash 미리보기인 컷만 finalize 한다 (같은 컷 반복 생성 방지).
-            if (pack && ('isPreviewPack' in plan) && plan.isPreviewPack && ('quality' in plan) && plan.quality === 'final') {
-              const now = new Date().toISOString();
-              frame.hiResAt = now;
-              pack.hiResAt = now;
+            if (fulfilling && pack) {
+              frame.finalizedAt = new Date().toISOString();
+              frame.hiResAt = frame.finalizedAt;
+              delete frame.finalRenderLease;
+              // 첫 컷이 아니라 모든 컷을 제공했을 때만 완성으로 기록한다.
+              // 기존 잔액 팩의 이미 저장된 이미지는 최초부터 고화질이다.
+              if (pack.frames.every((item) => item.imageId && (!pack.preview || item.finalizedAt || item.hiResAt))) pack.hiResAt = new Date().toISOString();
             }
           }
         } else if (plan.kind === 'sheet') {
@@ -382,6 +417,7 @@ export async function POST(req: Request) {
         });
       });
 
+      finalPersisted = !!fulfilling && !hiddenAfterGeneration;
       if (hiddenAfterGeneration) {
         await deleteImage(imageId).catch(() => undefined);
         throw Object.assign(new Error('생성 대상을 찾을 수 없습니다'), { code: plan.kind === 'frame' ? 'FRAME_NOT_FOUND' : 'SHEET_NOT_FOUND' });
@@ -402,9 +438,14 @@ export async function POST(req: Request) {
           reason: 'REFUND',
           refType: 'redraw',
           refId: chargeRef,
-        }).catch(() => undefined);
+        }).catch(() => { console.warn('[render] Legacy redraw refund deferred; reconcile ledger reference', chargeRef); });
       }
       throw e;
+    } finally {
+      if (fulfilling && plan.kind === 'frame' && !finalPersisted) await withPaymentDB((db) => {
+        const frame = db.packs.find((item) => item.id === plan.packId && item.userId === user.id)?.frames.find((item) => item.id === plan.frameId);
+        if (frame?.finalRenderLease?.id === finalLeaseId) delete frame.finalRenderLease;
+      }).catch(() => { console.warn('[render] Final lease cleanup deferred until expiry'); });
     }
   } catch (e) {
     const inputError = photoInputError(e);
@@ -417,6 +458,7 @@ export async function POST(req: Request) {
     if (code === 'FRAME_NOT_FOUND' || code === 'SHEET_NOT_FOUND' || code === 'VARIANT_NOT_FOUND' || code === 'FACE_NOT_FOUND') {
       return fail(code, (e as Error).message, 404);
     }
+    if (code === 'PACK_NOT_UNLOCKED') return fail(code, (e as Error).message, 403);
     if (code === 'REFERENCE_REQUIRED') return fail(code, (e as Error).message, 409);
     // 무료 미리보기 팩의 잠금 컷(5~12번째) 요청 — 결제 전에는 그리지 않는다.
     if (code === 'PREVIEW_CUT_LOCKED') return fail(code, (e as Error).message, 403);

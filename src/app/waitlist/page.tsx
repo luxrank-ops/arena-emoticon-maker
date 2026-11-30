@@ -36,13 +36,13 @@ export async function generateMetadata(): Promise<Metadata> {
 const PERKS_KO = [
   { emoji: '🎁', title: '12컷 팩 완성권 1회 무료', body: '출시 후 7일 안에 쓰면 12컷 팩 하나를 무료로 잠금 해제 (선착순 500명)' },
   { emoji: '⚡', title: '출시 당일 우선 입장', body: '남들보다 먼저 만들고 팀 단톡방에 제일 먼저 뿌리기' },
-  { emoji: '💌', title: '친구 초대 보너스', body: '초대한 친구가 첫 팩을 만들면 나에게 3컷 자동 지급 — 출시일부터' },
+  { emoji: '💌', title: '친구와 미리보기 공유', body: '각자 무료 4컷 워터마크 미리보기로 시작 · 신규 크레딧 적립 없음' },
 ];
 
 const PERKS_EN = [
   { emoji: '🎁', title: 'One free 12-cut pack', body: 'Unlock one 12-cut pack free within 7 days of launch (first 500)' },
   { emoji: '⚡', title: 'Launch-day priority', body: 'Create before anyone else and drop it in the group chat first' },
-  { emoji: '💌', title: 'Invite bonus', body: 'When an invited friend makes their first pack, you get 3 cuts from day one' },
+  { emoji: '💌', title: 'Share with friends', body: 'Start with a one-time free 4-cut watermarked preview each · no new credit rewards' },
 ];
 
 export default async function WaitlistPage() {

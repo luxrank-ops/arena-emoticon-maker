@@ -1,4 +1,4 @@
-import { findUser, uid, withDB } from '@/lib/store';
+import { findUser, uid, withDB, withPaymentDB } from '@/lib/store';
 import type { CreditEntry } from '@/lib/types';
 
 // ─────────────────────────────────────────────────────────────
@@ -24,7 +24,7 @@ interface DeltaInput {
 }
 
 export async function applyCredits(input: DeltaInput): Promise<{ balance: number; entry: CreditEntry }> {
-  return withDB((db) => {
+  return withPaymentDB((db) => {
     const user = findUser(db, input.userId);
     if (!user) throw new CreditError('NO_USER', '사용자를 찾을 수 없습니다');
 

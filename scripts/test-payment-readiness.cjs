@@ -76,10 +76,19 @@ assert.notEqual(fileStore.status, 0);
 const partialKv = preflight([], { ...shared, NEXT_PUBLIC_SITE_URL: 'https://emotime.invalid', NEXT_PUBLIC_TOSS_CLIENT_KEY: 'live_ck_unit_valid', TOSS_SECRET_KEY: 'live_sk_unit_valid', KV_REST_API_URL: 'https://real.upstash.io' });
 assert.notEqual(partialKv.status, 0);
 
+const badAuto = preflight([], { ...shared, STORE_BACKEND: 'auto', NEXT_PUBLIC_SITE_URL: 'https://emotime.invalid', NEXT_PUBLIC_TOSS_CLIENT_KEY: 'live_ck_unit_valid', TOSS_SECRET_KEY: 'live_sk_unit_valid' });
+assert.notEqual(badAuto.status, 0);
+const badMethod = preflight([], { ...shared, PAYMENT_PROVIDER: 'portone', PORTONE_STORE_ID: 'store-unit-valid', PORTONE_CHANNEL_KEY: 'channel-key-unit-valid', PORTONE_API_SECRET: 'unit-private-secret', PORTONE_APPROVED_EASY_PAY_PROVIDERS: 'UNKNOWN', NEXT_PUBLIC_SITE_URL: 'https://emotime.invalid' });
+assert.notEqual(badMethod.status, 0);
+assert.ok(!badMethod.output.includes('unit-private-secret'));
+
 const savedEnv = { client: process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY, secret: process.env.TOSS_SECRET_KEY, nodeEnv: process.env.NODE_ENV, disabled: process.env.PAYMENT_CHECKOUT_DISABLED };
 const originalLoad = Module._load;
 try {
   Module._load = function(request, parent, isMain) {
+    if (request === '@/lib/images') return { hasPersistentImageStore: () => true };
+    if (request === '@/lib/store') return { hasAtomicPaymentStore: () => true };
+    if (request === '@/lib/payment-methods') return loadTs('./src/lib/payment-methods.ts');
     if (request === '@/lib/api') return { fail: () => { throw new Error('unused in configuration test'); } };
     return originalLoad.call(this, request, parent, isMain);
   };

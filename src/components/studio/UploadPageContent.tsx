@@ -12,10 +12,10 @@ export async function UploadPageContent({ step }: { step: 'photo' | 'settings' }
   const locale = await getLocale();
   const access = aiAccess(user);
   // 무료 체험은 시안 1장 + 컷 2장 맛보기까지만 — 실사 스티커(상위 모델)는 체험에서 뺀다.
-  const tones = tonesForPlan(effectivePlan(user)).filter((tone) => access !== 'trial' || trialToneAllowed(tone));
+  const tones = tonesForPlan(effectivePlan(user)).filter((tone) => access !== 'trial' || user.credits >= 12 || trialToneAllowed(tone));
   return (
     <div className="wrap py-6 sm:py-10">
-      {access === 'trial' ? (
+      {access === 'blocked' && user.credits >= 12 ? <p role="status" className="mx-auto mb-6 max-w-3xl rounded-xl border border-line bg-cream p-4 text-xs leading-relaxed text-sub">{tr(locale, '새 무료 체험은 잠시 닫혀 있지만 기존 잔액 제작은 이용할 수 있습니다. 준비에는 별도 일일 한도가 있고, 팩 생성 시 선택한 컷 수만큼 기존 잔액을 사용합니다. 신규 충전은 없습니다.', 'New trials are closed, but existing balances can still fund packs with bounded preparation. No new top-ups are offered.')}</p> : access === 'trial' ? (
         // 무료 체험 안내 — 첫 화면에서 할 일(팩 고르기)을 가리지 않도록 한 줄만 두고,
         // 자세한 조건은 접어서 필요할 때만 펼친다.
         <div role="status" className="mx-auto mb-4 max-w-3xl rounded-xl border border-primary/25 bg-primary/[0.04] px-3.5 py-2.5 text-[12px] font-bold text-primary-dark">

@@ -29,7 +29,7 @@ export default async function QuotesPage() {
   const packs = QUOTE_PACKS.map((pack) => quotePackView(pack, unlimited || pack.priceCredits === 0 || ownedIds.includes(pack.id)));
 
   return (
-    <main className="wrap pb-16 pt-8 sm:pt-10">
+    <div className="wrap pb-16 pt-8 sm:pt-10">
       <div className="mb-6 grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="max-w-3xl">
           <p className="eyebrow">ORIGINAL QUOTE STUDIO</p>
@@ -53,6 +53,6 @@ export default async function QuotesPage() {
       />
       <div className="mb-6 grid grid-cols-2 gap-2 text-[11px] font-bold text-sub sm:grid-cols-4"><span className="chip justify-center !bg-white">① 테마 팩 선택</span><span className="chip justify-center !bg-white">② 대사 선택</span><span className="chip justify-center !bg-white">③ 감정·배경 변경</span><span className="chip justify-center !bg-white">④ PNG·ZIP 저장</span></div>
       <QuoteShop initialPacks={packs} initialOwnedIds={ownedIds} initialCredits={user.credits} unlimited={unlimited} watermark={watermarkFor(user)} isAuthenticated={user.isAuthenticated} />
-    </main>
+    </div>
   );
 }

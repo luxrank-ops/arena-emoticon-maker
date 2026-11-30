@@ -75,7 +75,18 @@ try {
   await assert.rejects(() => purchaseQuotePack('missing-user', paid.id), (error) => error instanceof QuotePurchaseError && error.code === 'USER_NOT_FOUND');
   await assert.rejects(() => purchaseQuotePack('quote-rich', 'not-a-pack'), (error) => error instanceof QuotePurchaseError && error.code === 'PACK_NOT_FOUND');
 
-  console.log('quote-pack tests: catalog privacy, atomic purchase, replay, balance, full/free access passed');
+  // No-credit reads must still work on a CF-KV-only site while paid writes fail closed.
+  process.env.STORE_BACKEND = 'auto';
+  (globalThis as any).STORE_KV = { get: async () => null, put: async () => {} };
+  assert.equal((await purchaseQuotePack('quote-full', 'daily-cuts')).balance, 10);
+  assert.equal((await purchaseQuotePack('quote-full', 'noir-mystery', true)).alreadyOwned, true);
+  assert.deepEqual(await quotePurchaseIds('quote-rich'), [paid.id]);
+  await assert.rejects(() => purchaseQuotePack('quote-full', 'noir-mystery'), (error: any) => error.code === 'STORE_BUSY');
+  await assert.rejects(() => purchaseQuotePack('missing-user', 'daily-cuts'), (error) => error instanceof QuotePurchaseError && error.code === 'USER_NOT_FOUND');
+  await withDB((db) => assert.equal(db.users.find((item) => item.id === 'quote-full')?.credits, 10));
+
+  console.log('quote-pack tests: catalog privacy, atomic purchase, replay, balance, full/free access and CF-only no-charge reads passed');
 } finally {
+  delete (globalThis as any).STORE_KV;
   rmSync(dataDir, { recursive: true, force: true });
 }

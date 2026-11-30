@@ -8,7 +8,7 @@
 //  · 그래서 상한을 코드가 아니라 '저장소 카운터'로 강제한다(쿠키 삭제·새 탭으로 우회 불가):
 //      계정(게스트 세션 포함) 생애 미리보기 1팩(pack:life — 날짜로 초기화되지 않는다) /
 //      IP(해시) 하루 상한 / 전체 하루·월 상한.
-//    카운터는 DB 스냅샷(Cloudflare KV CAS)에 있으므로 여러 인스턴스에서도 함께 센다.
+//    카운터는 DB에 남는다. 다중 인스턴스의 정확한 상한에는 Firestore/Redis CAS가 필요하다(CF KV 단독은 비원자적).
 //  · 이 모듈은 서버 전용이다(노드 crypto·저장소 사용). UI 는 타입만 가져다 쓴다.
 // ─────────────────────────────────────────────────────────────
 import { createHash } from 'node:crypto';
@@ -196,7 +196,7 @@ export async function consumeTrialImage(
     { bucket: `img:all:${day}`, limit: limits.imagesPerDay, scope: 'daily' },
     { bucket: `img:all:${month}`, limit: limits.imagesPerMonth, scope: 'monthly' },
   ];
-  // 시안(image)은 '체험 컷' 카운터를 쓰지 않는다 — 컷 2장 제한은 체험 컷에만 적용된다.
+  // 시안(image)은 '체험 컷' 카운터를 쓰지 않는다 — 일일 체험 컷 제한은 cut 요청에만 적용된다.
   const counters = kind === 'cut' ? allCounters : allCounters.filter((counter) => !counter.bucket.startsWith('cut:'));
 
   return withDB((db) => {

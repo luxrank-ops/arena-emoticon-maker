@@ -3,8 +3,8 @@ import { getCurrentUser } from '@/lib/session';
 import { getPlayUsage, playDailyLimit } from '@/lib/play-usage';
 import { creditHistory } from '@/lib/credits';
 import { withDB } from '@/lib/store';
-import { PLANS, won } from '@/lib/pricing';
-import { creditsLabel, effectivePlan, hasPlayEntitlement, isAdmin, isFullAccess, planLabel } from '@/lib/admin-access';
+import { isOrderPayable, won } from '@/lib/pricing';
+import { creditsLabel, hasPlayEntitlement, isAdmin, planLabel } from '@/lib/admin-access';
 import { formatKstDate, formatKstDateTime } from '@/lib/time';
 import { packDisplayTitle } from '@/lib/pack-title';
 import { PaymentOrderAction } from '@/components/payments/PaymentOrderAction';
@@ -13,10 +13,11 @@ export const dynamic = 'force-dynamic';
 
 const REASON_LABEL: Record<string, string> = {
   SIGNUP_BONUS: '가입 보너스',
-  SUBSCRIPTION_GRANT: '구독 크레딧',
+  SUBSCRIPTION_GRANT: '기존 유료 계약 지급',
+  REFERRAL: '기존 초대 적립',
   GENERATION: '팩 생성',
   REFUND: '환불',
-  PURCHASE: '크레딧 충전',
+  PURCHASE: '기존 크레딧 구매',
   ADMIN_GIFT: '운영 지급',
 };
 
@@ -33,15 +34,15 @@ export default async function BillingPage() {
     <div className="wrap py-10">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="h2">크레딧 · 플랜</h1>
-          <p className="mt-1 text-sm text-sub">팩 생성은 컷당 1크레딧이며, AI로 다시 그릴 때도 1크레딧이 필요합니다. 플레이 앱은 크레딧 대신 일일 공정 이용 기준이 적용됩니다.</p>
+          <h1 className="h2">구매 내역 · 이용 권리</h1>
+          <p className="mt-1 text-sm text-sub">신규 웹 상품은 지정한 12컷 팩의 1회 완성입니다. 기존 잔액·구매 권리는 보존하며, 신규 크레딧 충전·Pro 판매·자동 갱신은 제공하지 않습니다.</p>
         </div>
-        <Link href="/pricing" className="btn-primary !px-4 !py-2 text-xs">플랜 변경</Link>
+        <Link href="/pricing" className="btn-primary !px-4 !py-2 text-xs">12컷 완성팩 안내</Link>
       </div>
 
       <div className="grid gap-4 md:grid-cols-[1fr_1.2fr]">
         <div className="card p-6">
-          <p className="text-xs font-black uppercase tracking-widest text-sub">{planLabel(user)} 플랜</p>
+          <p className="text-xs font-black uppercase tracking-widest text-sub">{planLabel(user)} · 기존 보유 잔액</p>
           <p className="mt-2 text-4xl font-black">
             {creditsLabel(user)}
             <span className="ml-1 text-sm font-bold text-sub">크레딧</span>
@@ -51,21 +52,20 @@ export default async function BillingPage() {
               ? `구글 플레이 구매 확인 · 크레딧 차감 없음 · 오늘 AI ${playUsage?.count ?? 0}/${playDailyLimit()}회`
               : isAdmin(user)
                 ? '관리자 계정 · 크레딧 차감 없음 · 모든 스타일 사용 가능'
-                : PLANS[effectivePlan(user)].price === 0
-                  ? '매월 12크레딧 자동 지급'
-                  : `매월 ${won(PLANS[effectivePlan(user)].price)}원 · ${PLANS[effectivePlan(user)].credits}크레딧`}
+                : user.plan !== 'FREE'
+                  ? `기존 유료 구매 조건에 따라 제공됩니다${user.planExpiresAt ? ` · 만료 ${formatKstDate(user.planExpiresAt)}` : ''}. 자동 갱신되지 않습니다.`
+                  : '신규 가입·무료 월간 크레딧 지급은 종료했습니다. 무료 4컷 미리보기는 계정당 최초 1회, 잔액 없이 별도 제공됩니다.'}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {!isFullAccess(user) && <Link href="/pricing" className="btn-ghost !py-2 text-xs">크레딧 충전</Link>}
             <Link href="/studio/upload" className="btn-dark !py-2 text-xs">팩 만들기</Link>
           </div>
           <div className="mt-5 rounded-xl border border-line bg-cream p-3 text-[11px] leading-relaxed text-sub">
-            {playUsage ? `AI 생성은 사진 준비·시안·컷·다시 그리기 시도 기준으로 하루 ${playDailyLimit()}회까지 제공하며, 한국 시간 자정에 초기화됩니다. 크레딧은 차감되지 않습니다.` : '최근 크레딧 사용 내역을 이 페이지에서 확인할 수 있어요.'}
+            {playUsage ? `AI 생성은 사진 준비·시안·컷·다시 그리기 시도 기준으로 하루 ${playDailyLimit()}회까지 제공하며, 한국 시간 자정에 초기화됩니다. 크레딧은 차감되지 않습니다.` : '기존에 구매·적립한 잔액을 소급 소멸시키지 않습니다. 잔액 사용·환불 문의는 주문번호와 함께 고객센터로 접수해 주세요.'}
           </div>
         </div>
 
         <div className="card p-5">
-          <p className="text-sm font-black">최근 크레딧 내역</p>
+          <p className="text-sm font-black">기존 잔액 이용 내역</p>
           <ul className="mt-3 divide-y divide-line text-sm">
             {history.length === 0 ? (
               <li className="py-6 text-center text-xs text-sub">내역이 없습니다</li>
@@ -102,7 +102,8 @@ export default async function BillingPage() {
                       {formatKstDate(o.createdAt)} · {o.status}
                     </p>
                     <p className="break-all text-[10px] text-sub">주문번호 {o.id}</p>
-                    {o.status === 'PENDING' ? <PaymentOrderAction orderId={o.id} hasPaymentKey={Boolean(o.paymentKey)} /> : null}
+                    {o.status === 'PAID' && o.packId ? <Link href={`/studio/pack/${o.packId}`} className="mt-1 inline-block text-xs font-bold text-coralink underline">구매한 팩 열기 →</Link> : null}
+                    {o.status === 'PENDING' ? <PaymentOrderAction orderId={o.id} hasPaymentKey={Boolean(o.paymentKey)} payable={isOrderPayable(o)} /> : null}
                   </div>
                   <span className="text-sm font-black">{won(o.amount)}원</span>
                 </li>

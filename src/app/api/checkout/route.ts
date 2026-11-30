@@ -6,7 +6,8 @@ import { checkoutSuspended, checkoutSuspendedResponse, paymentProvider, payments
 import { uaIsTWA } from '@/lib/twa';
 import { fail, handleError, ok } from '@/lib/api';
 import { getCurrentUser } from '@/lib/session';
-import { SKUS, unlockSkuForPack } from '@/lib/pricing';
+import { isPurchasableSku, SKUS, unlockSkuForPack } from '@/lib/pricing';
+import { fixedPackSaleReady } from '@/lib/fixed-pack';
 import { withPaymentDB } from '@/lib/store';
 import type { Order } from '@/lib/types';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/ratelimit';
@@ -28,26 +29,18 @@ export async function POST(req: Request) {
     if (checkoutSuspended()) return checkoutSuspendedResponse();
     const { sku, packId } = schema.parse(await req.json());
     const item = SKUS[sku];
-    if (!item || item.visible === false) return fail('SKU_NOT_FOUND', '존재하지 않는 상품입니다');
-    if (item.kind === 'unlock') {
-      if (!packId) return fail('PACK_REQUIRED', '잠금 해제할 팩을 확인해 주세요.', 422);
-      const pack = await withPaymentDB((db) => db.packs.find((p) => p.id === packId && p.userId === user.id) ?? null);
-      if (!pack) return fail('PACK_NOT_FOUND', '팩을 찾을 수 없습니다.', 404);
-      if (pack.unlockedAt) return fail('ALREADY_UNLOCKED', '이미 잠금이 해제된 팩입니다.', 409);
-      // 팩 구성에 맞는 완성권만 쓸 수 있다 (2인·반려동물 가격 분리).
-      const expected = unlockSkuForPack(pack.format, pack.subjectKind);
-      if (expected !== item.sku) return fail('SKU_MISMATCH', '이 팩에 맞는 완성권을 선택해 주세요.', 422);
-    }
-    // 유료 앱(TWA) 사용자: 결제는 이미 구글 플레이에서 완료(유료 다운로드) →
-    // 앱 안의 디지털 상품 주문은 정책상 허용되지 않을 뿐 아니라 불필요하다.
-    if (uaIsTWA(req.headers.get('user-agent') ?? '') && item.kind !== 'goods') {
-      return fail('IAP_POLICY_RESTRICTED', '앱에서는 추가 결제가 필요 없습니다 — 모든 기능이 이미 포함되어 있습니다.', 409);
+    if (!item || !isPurchasableSku(sku)) return fail('SKU_NOT_FOUND', '신규 판매가 종료되었거나 존재하지 않는 상품입니다. 특정 12컷 완성팩만 구매할 수 있어요.', 400);
+    if (!packId) return fail('PACK_REQUIRED', '잠금 해제할 팩을 확인해 주세요.', 422);
+    // TWA 환경 신호는 구매 증명이 아니다. 앱 내 웹 디지털 결제를 차단하고 마켓 검증·복구로 안내한다.
+    if (uaIsTWA(req.headers.get('user-agent') ?? '')) {
+      return fail('IAP_POLICY_RESTRICTED', '앱 안에서는 웹 디지털 결제를 제공하지 않습니다. 마켓 구매 확인·복구를 이용해 주세요.', 409);
     }
 
     const order: Order = {
       id: `ord_${randomUUID()}`,
       userId: user.id,
       kind: item.kind,
+      checkoutVersion: 2,
       sku: item.sku,
       title: item.title,
       amount: item.price, // 금액은 항상 서버가 SKU로 산정 (클라이언트 금액 불신)
@@ -59,11 +52,21 @@ export async function POST(req: Request) {
       createdAt: new Date().toISOString(),
     };
 
-    await withPaymentDB((db) => {
+    const result = await withPaymentDB((db) => {
+      const pack = db.packs.find((p) => p.id === packId && p.userId === user.id);
+      if (!pack) return { code: 'PACK_NOT_FOUND', message: '팩을 찾을 수 없습니다.', status: 404 };
+      if (!fixedPackSaleReady(pack)) return { code: 'INVALID_PACK_PRODUCT', message: '이 팩의 무료 미리보기 생성을 마친 뒤 지정 12컷 완성을 구매해 주세요.', status: 422 };
+      if (pack.unlockedAt) return { code: 'ALREADY_UNLOCKED', message: '이미 잠금이 해제된 팩입니다.', status: 409 };
+      if (unlockSkuForPack(pack.format, pack.subjectKind) !== item.sku) return { code: 'SKU_MISMATCH', message: '이 팩에 맞는 완성권을 선택해 주세요.', status: 422 };
+      // 버튼 중복 클릭/새 탭에서도 같은 팩의 미결제 주문을 재사용한다. 이미 시작한 결제를 확인하기 전 새로 과금하지 않는다.
+      const pending = db.orders.find((old) => old.userId === user.id && old.packId === packId && old.sku === sku && old.status === 'PENDING' && old.provider === order.provider && old.checkoutVersion === 2);
+      if (pending) return { order: pending };
       db.orders.push(order);
+      return { order };
     });
+    if (result.code) return fail(result.code, result.message, result.status);
+    return ok({ order: result.order, clientKey: process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY ?? null });
 
-    return ok({ order, clientKey: process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY ?? null });
   } catch (e) {
     return handleError(e);
   }

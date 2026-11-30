@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PackViewer } from '@/components/studio/PackViewer';
 import { getCurrentUser } from '@/lib/session';
-import { getPackView } from '@/lib/packs';
+import { getPackView, previewSampleCuts } from '@/lib/packs';
 import { buildReviewSheet } from '@/lib/reviewer-sheet';
 import { referralSummaryFor } from '@/lib/referral';
 import { validatePackForKakao } from '@/lib/packager';
@@ -28,6 +28,7 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
   }
   if (!view) notFound();
 
+  const sampleCuts = previewSampleCuts(view.pack);
   const plan = effectivePlan(user);
   const kakao = {
     validation: validatePackForKakao({ size: view.pack.size, frames: view.frames }),
@@ -65,7 +66,7 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
         <p className="mt-2 text-sm text-sub">
           {view.exportState.unlocked
             ? t('컷을 눌러 크게 보고 저장·공유하거나 대사와 표정을 수정해 보세요. AI 이미지의 변경 사항은 다시 그리기로 적용됩니다.', 'Select a cut to preview, save, share, or edit. Regenerate AI images to apply visual changes.')
-            : t('지금은 무료 4컷 미리보기 상태예요. 컷을 눌러 공유하거나, 아래 단건 완성권으로 잠금을 해제하면 나머지 8컷까지 그려 12컷 전체와 고화질·투명 PNG·ZIP을 받을 수 있어요.', 'This is a free 4-cut preview. Share a cut, or unlock the pack below to draw the remaining 8 cuts and download all 12 as high-resolution transparent PNGs and a ZIP.')}
+            : t(`지금은 무료 ${sampleCuts}컷 미리보기 상태예요. 컷을 눌러 공유하거나, 아래 단건 완성권으로 지정한 이 팩의 12컷을 고화질로 완성하고 투명 PNG·ZIP을 받을 수 있어요.`, `This is a free ${sampleCuts}-cut preview. Share a cut, or buy completion of this specified 12-cut pack as high-resolution transparent PNGs and a ZIP.`)}
         </p>
       </div>
 

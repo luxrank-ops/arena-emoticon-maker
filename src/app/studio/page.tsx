@@ -121,7 +121,7 @@ export default async function StudioHubPage({
   ];
 
   return (
-    <main className="pb-14">
+    <div className="pb-14">
       <section className="relative isolate overflow-hidden">
         <div aria-hidden="true" className="mesh-hero pointer-events-none absolute inset-0 -z-10 opacity-90" />
         <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 -z-10" />
@@ -223,6 +223,6 @@ export default async function StudioHubPage({
           </Link>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

@@ -1,10 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // 가격·플랜·SKU 정의 (서버/클라이언트 공용, 단일 소스)
 //  · 2026-11-23 개편: 구독 중심 → '12컷 풀팩 워터마크 미리보기 + 단건 잠금 해제'.
-//  · 3단 가격 매트릭스
-//      ① 단건 팩 완성권  ₩5,900 (2인 케미 ₩7,900 · 반려동물 ₩6,900)
-//      ② 시즌·테마 크레딧 팩 ₩9,900 ~ ₩22,000
-//      ③ Creator Pro 월 이용권 ₩19,900 (월 80크레딧 · 모션 · 상업적 이용 · 심사 시트)
+//  · 2026-11-27 KG이니시스 재심사: 특정 12컷 팩 단건 완성 상품 3종만 신규 판매.
+//    결제 대가로 크레딧·충전 잔액·기간제 플랜을 지급하지 않는다.
+//    과거 SKU·등급은 기존 구매 이행/승인 복구에만 사용한다.
 //  · 서버 주문 금액은 언제나 이 표(SKUS[].price)로만 산정한다 (클라이언트 금액 불신).
 // ─────────────────────────────────────────────────────────────
 
@@ -29,15 +28,15 @@ export const PLANS: Record<Plan, PlanDef> = {
     plan: 'FREE',
     name: 'Free',
     price: 0,
-    credits: 12,
+    credits: 0,
     // 실제 허용 스타일 수는 src/lib/packs.ts 의 FREE_TONES 와 반드시 같아야 한다 (테스트로 검증).
     styles: 7,
     tagline: '무료 4컷 미리보기 → 12컷 완성',
     features: [
       '무료 4컷 저해상도·워터마크 미리보기',
       '스타일 7종',
-      '친구 초대 1명당 3컷 무료 해제',
-      '마음에 들면 단건 완성권 ₩5,900 (나머지 8컷까지 12컷 완성)',
+      '충전 잔액 없이 선택한 팩만 1회 결제',
+      '마음에 들면 단건 완성권 ₩5,900',
     ],
     watermark: true,
     acr: false,
@@ -58,11 +57,11 @@ export const PLANS: Record<Plan, PlanDef> = {
   },
   STUDIO: {
     plan: 'STUDIO',
-    name: 'Creator Pro',
+    name: 'Creator Pro (기존 구매)',
     price: 19900,
     credits: 80,
     styles: 11,
-    tagline: '작가·브랜드·팀을 위한 월 이용권',
+    tagline: '신규 판매 종료 · 기존 구매 이행 전용',
     features: [
       '월 80크레딧 (24컷 모션 3개 + 8컷)',
       '스타일 11종 전체 · 24·32컷 팩',
@@ -77,9 +76,9 @@ export const PLANS: Record<Plan, PlanDef> = {
   },
 };
 
-/** 3단 가격 매트릭스 — /pricing·홈·스튜디오 잠금 화면이 같은 문장을 쓴다. */
+/** 신규 판매 계약 — 금액·대상·산출물이 정해진 12컷 상품만 노출한다. */
 export interface PriceTier {
-  id: 'single' | 'theme' | 'creator';
+  id: 'single' | 'pet' | 'duo';
   name: string;
   priceLabel: string;
   /**
@@ -89,49 +88,28 @@ export interface PriceTier {
   unit: string;
   tagline: string;
   points: string[];
+  href: string;
   highlight?: boolean;
 }
 
 export const PRICE_TIERS: PriceTier[] = [
   {
-    id: 'single',
-    name: '단건 팩 완성권',
-    priceLabel: '5,900원',
-    unit: '팩당',
-    tagline: '4컷을 먼저 본 뒤, 마음에 드는 팩 하나만 잠금 해제해 12컷 완성',
-    points: [
-      '12컷 잠금 해제 (2인 케미 7,900원 · 반려동물 6,900원)',
-      '고화질 · 투명 PNG · 워터마크 제거',
-      '카카오·라인 규격 ZIP 내보내기',
-      '구독 없음 · 1회 결제',
-    ],
-    highlight: true,
+    id: 'single', name: '일반 12컷 완성팩', priceLabel: '5,900원', unit: '팩당 · 1회',
+    tagline: '미리 확인한 내 팩 하나를 완성',
+    points: ['지정한 일반 이모티콘 12컷', '고화질 완성 · 워터마크 제거', '투명 PNG · ZIP 저장', '크레딧 지급·자동 갱신 없음'],
+    href: '/studio/upload', highlight: true,
   },
   {
-    id: 'theme',
-    name: '시즌·테마 크레딧 팩',
-    priceLabel: '9,900 ~ 22,000원',
-    unit: '팩당',
-    tagline: '여러 팩을 만들 때 쓰는 무기한 크레딧',
-    points: [
-      '30 · 48 · 80크레딧 (1컷 = 1크레딧)',
-      '소멸 없음 · 시즌 테마 컷 구성',
-      '무료 4컷 미리보기 뒤 잠금 해제·추가 생성에 함께 사용',
-      '크레딧으로 만든 팩도 잠금 해제 대상',
-    ],
+    id: 'pet', name: '반려동물 12컷 완성팩', priceLabel: '6,900원', unit: '팩당 · 1회',
+    tagline: '우리 애 사진으로 만든 집사 밈 팩',
+    points: ['지정한 반려동물 이모티콘 12컷', '고화질 완성 · 워터마크 제거', '투명 PNG · ZIP 저장', '다른 팩으로 전용되지 않는 단건 상품'],
+    href: '/studio/upload?subject=pet&format=pet-meme',
   },
   {
-    id: 'creator',
-    name: 'Creator Pro',
-    priceLabel: '19,900원',
-    unit: '월 이용권',
-    tagline: '작가·마케터를 위한 상업 라이선스',
-    points: [
-      '월 80크레딧 · 24컷 모션 3개 + 8컷',
-      '상업적 이용 라이선스',
-      '카카오·라인 심사 시트 자동 생성',
-      '모든 팩 잠금 해제 포함 (워터마크 없음)',
-    ],
+    id: 'duo', name: '2인 케미 12컷 완성팩', priceLabel: '7,900원', unit: '팩당 · 1회',
+    tagline: '사진 두 장으로 만든 우리의 케미',
+    points: ['지정한 2인 케미 이모티콘 12컷', '고화질 완성 · 워터마크 제거', '투명 PNG · ZIP 저장', '구독·충전·후불 결제 없음'],
+    href: '/studio/upload?format=duo-chemi',
   },
 ];
 
@@ -141,13 +119,13 @@ export const PRICE_TIERS: PriceTier[] = [
 //  · 새 기능을 실제로 배포한 뒤에만 이 목록에서 해당 줄을 지운다.
 // ─────────────────────────────────────────────────────────────
 export const PLAN_DISCLOSURES = [
-  '스타일 수는 실제로 고를 수 있는 화풍 수입니다 (무료 미리보기 6종 · 결제 후 화풍 11종 전체). 실사 스티커 스타일은 무료 미리보기에서 제외됩니다.',
-  '무료 미리보기는 4컷(2×2)을 저해상도·반투명 워터마크로 보여 주며, 단건 팩 완성권 결제 후 나머지 8컷까지 그려 12컷 전체를 완성하고 고화질·투명 PNG와 ZIP 내보내기가 열립니다.',
-  '카카오 이모티콘 스튜디오 제안 규격은 2026년 기준 멈춘 이모티콘(PNG) 32컷 · 움직이는 이모티콘(GIF·APNG) 24컷이며, 규격은 360×360·개당 150KB(78×78 아이콘 16KB)이고, 생성형 AI로 만든 이모티콘의 제안은 카카오 정책상 제한됩니다. 이 서비스는 카카오 스튜디오 출품을 대행하거나 보장하지 않고, 내 대화방에 보낼 수 있는 PNG·GIF 저장을 제공합니다.',
+  '무료 미리보기는 계정당 최초 1회, 앞 4컷을 워터마크로 보여 줍니다. 결제 후 나머지 8컷과 앞 4컷 고화질 완성으로 지정한 12컷을 제공합니다. 실사 스티커는 무료 AI 미리보기에서 제외되며, 사진을 그대로 오려 만드는 도구는 별도로 무료 제공됩니다.',
+  '완성팩은 미리 확인한 특정 팩 1개(12컷)에만 적용됩니다. 결제 승인 후 고화질 완성·워터마크 제거·투명 PNG와 ZIP 저장이 열립니다. 원본 사진을 다시 올려야 할 수 있습니다.',
+  '크레딧 충전팩·크레딧 포함 월 이용권은 신규 판매하지 않습니다. 금액 잔액·포인트·다른 상품에 사용할 제작권을 지급하지 않으며, 정기결제·자동 갱신도 없습니다.',
+  '간편결제는 PG·간편결제사 계약 심사 및 상점 설정이 완료된 수단에 한해 결제 화면에 표시합니다. 상품 구조 변경만으로 간편결제가 자동 승인되지는 않습니다.',
+  '카카오 이모티콘 스튜디오 제안 규격은 멈춘 PNG 32컷 · 움직이는 GIF·APNG 24컷, 360×360·개당 150KB 등이며 생성형 AI 제안은 카카오 정책상 제한됩니다. 출품을 대행하거나 보장하지 않고 사진처럼 보내는 이미지 저장을 제공합니다.',
   '매일 아침 푸시 알림은 준비 중입니다. Daily Face Brief는 접속해서 보는 화면으로 제공됩니다.',
-  '움직이는 이모티콘은 360×360 투명 GIF 또는 APNG로 저장합니다. 카카오 스튜디오 제안 규격(멈춘 32컷 · 움직이는 24컷)은 앱이 자동 검증·압축해 ZIP으로 묶어 드리지만, 출품 심사는 직접 진행해야 합니다.',
-  'Creator Pro 는 1개월 이용권으로 판매하며 자동 갱신되지 않습니다. 만료 후에는 잠금 해제한 팩의 내보내기 권한이 그대로 유지됩니다.',
-  '굿즈 주문·배송은 준비 중입니다.',
+  '굿즈 주문·배송은 준비 중입니다. 기존 구매 내역과 이미 받은 권리는 보존하며 고객센터에서 확인할 수 있습니다.',
 ];
 
 export type SkuKind = 'subscription' | 'credits' | 'goods' | 'unlock';
@@ -176,7 +154,7 @@ export const SKUS: Record<string, Sku> = {
   'pack-unlock-single': {
     sku: 'pack-unlock-single',
     kind: 'unlock',
-    title: '단건 팩 완성권',
+    title: '일반 12컷 완성팩',
     price: 5900,
     credits: 0,
     plan: null,
@@ -187,7 +165,7 @@ export const SKUS: Record<string, Sku> = {
   'pack-unlock-duo': {
     sku: 'pack-unlock-duo',
     kind: 'unlock',
-    title: '2인 케미 팩 완성권',
+    title: '2인 케미 12컷 완성팩',
     price: 7900,
     credits: 0,
     plan: null,
@@ -214,7 +192,7 @@ export const SKUS: Record<string, Sku> = {
     credits: 80,
     plan: 'STUDIO',
     desc: '월 80크레딧 · 24컷 모션 · 상업 라이선스 · 심사 시트',
-    visible: true,
+    visible: false,
     days: 30,
   },
   'credits-theme-9900': {
@@ -225,7 +203,7 @@ export const SKUS: Record<string, Sku> = {
     credits: 30,
     plan: null,
     desc: '무기한 30크레딧 (30컷) · 시즌 테마',
-    visible: true,
+    visible: false,
   },
   'credits-theme-14900': {
     sku: 'credits-theme-14900',
@@ -235,7 +213,7 @@ export const SKUS: Record<string, Sku> = {
     credits: 48,
     plan: null,
     desc: '무기한 48크레딧 (48컷) · 12컷 팩 4개',
-    visible: true,
+    visible: false,
   },
   'credits-theme-22000': {
     sku: 'credits-theme-22000',
@@ -245,7 +223,7 @@ export const SKUS: Record<string, Sku> = {
     credits: 80,
     plan: null,
     desc: '무기한 80크레딧 (80컷) · 32컷 팩 2개 + 16컷',
-    visible: true,
+    visible: false,
   },
   // 레거시 크레딧 — 기존 주문 복구·플레이 상품 호환용
   'credits-20': {
@@ -256,6 +234,7 @@ export const SKUS: Record<string, Sku> = {
     credits: 20,
     plan: null,
     desc: '무기한 20크레딧 (20컷)',
+    visible: false,
   },
   'credits-60': {
     sku: 'credits-60',
@@ -265,12 +244,25 @@ export const SKUS: Record<string, Sku> = {
     credits: 60,
     plan: null,
     desc: '무기한 60크레딧 (60컷)',
+    visible: false,
   },
 };
 
-/** 화면에 노출하는 SKU (레거시 제외) */
+/** 판매 허용 목록. visible만 바꾸거나 숨은 레거시 SKU를 직접 요청해도 충전 상품은 열리지 않는다. */
+export function isPurchasableSku(sku: string): boolean {
+  if (!(PACK_UNLOCK_SKUS as readonly string[]).includes(sku)) return false;
+  const item = SKUS[sku];
+  return item?.visible === true && item.kind === 'unlock' && item.credits === 0 && item.plan === null;
+}
+
+/** 새 결제창을 열 수 있는 주문인지 확인한다. 기존 승인 확인·복구에는 적용하지 않는다. */
+export function isOrderPayable(order: { sku: string; kind: string; credits: number; plan: Plan | null; amount: number; packId?: string }): boolean {
+  return isPurchasableSku(order.sku) && order.kind === 'unlock' && order.credits === 0 && order.plan === null
+    && !!order.packId && order.amount === SKUS[order.sku].price;
+}
+
 export function visibleSkus(kind?: SkuKind): Sku[] {
-  return Object.values(SKUS).filter((item) => item.visible !== false && (!kind || item.kind === kind));
+  return Object.values(SKUS).filter((item) => isPurchasableSku(item.sku) && (!kind || item.kind === kind));
 }
 
 /** 팩 구성에 맞는 잠금 해제 SKU — 2인 케미 7,900 · 반려동물 6,900 · 그 외 5,900 */

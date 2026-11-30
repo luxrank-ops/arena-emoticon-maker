@@ -17,7 +17,7 @@ async function SettingsContent() {
   const lp = (href: string) => localizedPath(locale, href);
   const links = [
     { href: '/studio/packs', ko: '내 이모티콘 팩', en: 'My sticker packs', icon: '🗂️' },
-    { href: locale === 'ko' ? '/billing' : '/pricing', ko: '크레딧·요금·결제 내역', en: 'Credits, plans and billing', icon: '⚡' },
+    { href: locale === 'ko' ? '/billing' : '/pricing', ko: '구매 내역·기존 잔액', en: 'Purchases and legacy balance', icon: '⚡' },
     { href: '/support', ko: '고객센터', en: 'Support', icon: '💬' },
     { href: '/privacy', ko: '개인정보처리방침', en: 'Privacy policy', icon: '🔒' },
     { href: '/account-deletion', ko: '계정 삭제 안내', en: 'Delete account', icon: '⚙️' },

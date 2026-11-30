@@ -28,7 +28,7 @@ const steps = [
 ];
 const questions = [
   { q: '사진은 어떻게 사용되나요?', a: '사진은 이 탭에 임시 보관되고, 생성 전 확인과 이미지 생성 시 Google Gemini로 전송됩니다. 원본 사진은 서버에 저장하지 않으며 생성된 시안과 컷은 보관됩니다.' },
-  { q: '몇 장을 만들고 비용은 얼마인가요?', a: '무료로 4컷을 워터마크로 먼저 확인할 수 있어요. 마음에 들면 단건 팩 완성권 5,900원(2인 케미 7,900원 · 반려동물 6,900원)으로 잠금 해제하면 나머지 8컷까지 그려 12컷 전체를 받습니다. 여러 팩은 9,900~22,000원 크레딧 팩(1컷=1크레딧)으로 만들고, 작가·브랜드는 Creator Pro 월 19,900원을 쓸 수 있어요.' },
+  { q: '몇 장을 만들 수 있고 비용은 얼마인가요?', a: '무료로 앞 4컷을 워터마크 미리보기로 먼저 확인할 수 있어요. 결제 후에는 나머지 8컷까지 그려 지정한 12컷 팩을 완성합니다. 마음에 들면 단건 팩 완성권 5,900원(2인 케미 7,900원 · 반려동물 6,900원)으로 그 팩만 잠금 해제합니다. 지정한 팩의 최초 고화질 완성과 PNG·ZIP 저장이 포함되며 충전 잔액·크레딧 지급·구독·자동 갱신은 없습니다.' },
   { q: '사진을 다시 올려야 하나요?', a: '사진은 이 브라우저 탭에만 임시 보관됩니다. 탭을 닫거나 다른 기기에서 열면 시안을 만들 때 사용한 같은 사진을 다시 올려 주세요.' },
   { q: '카카오톡에서 사용할 수 있나요?', a: '내려받은 PNG나 GIF를 채팅방에 사진으로 보낼 수 있습니다. 카카오 이모티콘 스토어 정식 출품과 심사 통과는 별개이며 보장되지 않습니다.' },
 ];
@@ -371,7 +371,7 @@ export default async function LandingPage({
         <div className="wrap">
           <p className="eyebrow">PRICING</p>
           <h2 id="price-title" className="h2 mt-2">미리 보고, 필요한 만큼만</h2>
-          <p className="mt-2 text-sm leading-relaxed text-sub">무료 4컷으로 먼저 확인한 뒤, 팩 하나만 결제해 12컷을 완성하거나 여러 팩을 크레딧으로 만드세요.</p>
+          <p className="mt-2 text-sm leading-relaxed text-sub">무료 4컷으로 먼저 확인한 뒤, 지정한 그 팩 하나만 1회 결제해 12컷을 완성하세요. 충전·크레딧 지급·자동 갱신은 없습니다.</p>
           {/* 홈에서는 가격을 한눈에 비교할 수 있게 세 줄로만 보여 주고, 조건·환불은 /pricing 에서 본다. */}
           <div className="mt-5 overflow-hidden rounded-[1.4rem] border border-line/80 bg-white shadow-card">
             {PRICE_TIERS.map((tier) => (
@@ -409,7 +409,7 @@ export default async function LandingPage({
             </span>
           ))}
         </div>
-        <p className="mt-4 text-xs leading-relaxed text-sub">다시 그리기는 1크레딧이에요. 실패하면 쓴 크레딧은 돌려드려요.</p>
+        <p className="mt-4 text-xs leading-relaxed text-sub">완성팩에는 지정한 12컷의 최초 고화질 결과가 포함됩니다. 추가 AI 다시 그리기는 기존 보유 잔액·구매 자격의 조건으로만 제공하며 신규 충전은 없습니다. 실패·미제공은 추가 결제 없이 고객센터에 문의해 주세요.</p>
         <Link href="/studio/packs" className="btn-ghost mt-5">내 팩에서 편집하기 →</Link>
       </section>
 

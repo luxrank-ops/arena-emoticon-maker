@@ -23,7 +23,7 @@ export function ConsistencyNotice({ scope, subjectKind = 'person', locale = 'ko'
       {/* 폴백으로 그려진 컷도 한 컷씩 바로잡을 수 있다는 사실을 미리 알려 준다. */}
       {showRedrawHint ? (
         <p className="mt-1.5 text-[12px] leading-relaxed text-ink/80">
-          {tr(locale, '닮은 정도가 어색한 컷은 그 컷만 다시 그릴 수 있어요. 미리보기에서 그 컷을 눌러 ‘표정·세부 편집’으로 들어간 뒤 ‘AI로 다시 그리기’를 누르면 됩니다.', 'If a cut looks off, you can redraw just that cut: open it in the preview, tap “Expression & advanced edit”, then press “Redraw with AI”.')}
+          {tr(locale, '구매한 팩의 최초 고화질 완성은 팩 화면에서 진행합니다. 그 뒤 추가 AI 다시 그리기는 기존 잔액·구매 자격의 조건으로만 이용할 수 있어요. 생성 실패는 추가 구매 없이 고객센터에 문의해 주세요.', 'Complete the purchased pack at full quality from its pack screen. Further AI redraws require an existing balance or purchase entitlement. Contact support about failures without paying again.')}
         </p>
       ) : null}
     </div>

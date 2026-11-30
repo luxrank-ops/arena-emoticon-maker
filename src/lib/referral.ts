@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────
 // 친구 초대(추천) — 워터마크 바이럴 루프의 서버 쪽 추적
 //  · 초대 링크: https://emotihak.com/?ref=<코드>  (공유 이미지 하단 워터마크에도 같은 링크)
-//  · 초대받은 사람이 '처음 미리보기 팩을 만들거나 가입'하면 초대한 사람에게 3컷(크레딧) 지급.
-//  · 방문만으로는 지급하지 않는다 (원가·어뷰징 방어). 초대 1명당 1회, 하루 5명까지.
+//  · 신규 초대의 크레딧 보상은 종료. 무료 미리보기·공유 링크는 유지한다.
+//  · 기존에 기록된 보상 약속과 이미 받은 잔액은 보존한다.
 // ─────────────────────────────────────────────────────────────
 import { createHash } from 'node:crypto';
-import { logEvent, uid, withDB } from '@/lib/store';
+import { logEvent, uid, withDB, withPaymentDB } from '@/lib/store';
 import type { Referral, User } from '@/lib/types';
 
-export const REFERRAL_REWARD_CUTS = 3;
+export const REFERRAL_REWARD_CUTS = 0;
 export const REFERRAL_DAILY_CAP = 5;
 export const REFERRAL_CODE_PATTERN = /^[a-f0-9]{8}$/;
 
@@ -91,17 +91,12 @@ export async function claimReferral(inviteeId: string, rawCode: string): Promise
   });
 }
 
-function kstDay(now = new Date()): string {
-  return new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
-}
-
 /**
- * 초대받은 사람이 실제로 체험(미리보기 팩 생성)이나 가입을 마쳤을 때 보상을 지급한다.
- *  · 초대 1명당 1회, 하루 5명까지.
+ * 기존에 기록된 초대 약속만 체험/가입 후 이행한다. 신규 보상은 만들지 않는다.
  *  · 지급은 멱등: 이미 REWARDED 면 아무 것도 하지 않는다.
  */
 export async function rewardReferralForInvitee(inviteeId: string): Promise<{ rewarded: boolean; inviterId?: string; cuts?: number }> {
-  return withDB((db) => {
+  return withPaymentDB((db) => {
     const referral = (db.referrals ?? []).find((row) => row.inviteeId === inviteeId);
     if (!referral || referral.status !== 'PENDING') return { rewarded: false };
     const inviter = db.users.find((item) => item.id === referral.inviterId);
@@ -113,31 +108,29 @@ export async function rewardReferralForInvitee(inviteeId: string): Promise<{ rew
       referral.reason = 'NOT_NEW_USER';
       return { rewarded: false };
     }
-    const day = kstDay();
-    const todayRewards = (db.referrals ?? []).filter((row) =>
-      row.inviterId === inviter.id && row.status === 'REWARDED' && (row.rewardedAt ?? '').slice(0, 10) >= day,
-    ).length;
-    if (todayRewards >= REFERRAL_DAILY_CAP) {
+    // 신규 기록은 rewardCuts=0이다. 이전 버전이 이미 약속해 저장한 보상만 이행한다.
+    const legacyReward = referral.rewardCuts;
+    if (legacyReward <= 0 || legacyReward > 3) {
       referral.status = 'SKIPPED';
-      referral.reason = 'DAILY_CAP';
+      referral.reason = 'REWARDS_ENDED';
       return { rewarded: false };
     }
-    inviter.credits += REFERRAL_REWARD_CUTS;
+    inviter.credits += legacyReward;
     db.credits.push({
       id: uid('cr'),
       userId: inviter.id,
-      delta: REFERRAL_REWARD_CUTS,
+      delta: legacyReward,
       reason: 'REFERRAL',
       refType: 'referral',
       refId: referral.id,
       balanceAfter: inviter.credits,
       createdAt: new Date().toISOString(),
-      memo: `친구 초대 보상 · ${REFERRAL_REWARD_CUTS}컷`,
+      memo: `친구 초대 보상 · ${legacyReward}컷`,
     });
     referral.status = 'REWARDED';
     referral.rewardedAt = new Date().toISOString();
-    logEvent(db, inviter.id, 'referral_rewarded', { inviteeId, cuts: REFERRAL_REWARD_CUTS });
-    return { rewarded: true, inviterId: inviter.id, cuts: REFERRAL_REWARD_CUTS };
+    logEvent(db, inviter.id, 'referral_rewarded', { inviteeId, cuts: legacyReward });
+    return { rewarded: true, inviterId: inviter.id, cuts: legacyReward };
   });
 }
 

@@ -38,14 +38,7 @@ async function resolve(sessionId: string): Promise<User> {
       lastGrantAt: new Date().toISOString(),
     };
     db.users.push(user);
-    db.credits.push({
-      id: uid('cr'),
-      userId: user.id,
-      delta: PLANS.FREE.credits,
-      reason: 'SIGNUP_BONUS',
-      balanceAfter: user.credits,
-      createdAt: new Date().toISOString(),
-    });
+
     return user;
   });
 }
@@ -54,7 +47,11 @@ async function resolve(sessionId: string): Promise<User> {
 function grantMonthly(db: Parameters<Parameters<typeof withDB>[0]>[0], user: User): User {
   const now = new Date();
   if (monthKey(new Date(user.lastGrantAt)) === monthKey(now)) return user;
+  // 기존 유료 계약의 지급은 유지한다. FREE에는 신규 잔액을 만들지 않는다.
+  if (user.plan === 'FREE') return user;
+  if (user.planExpiresAt && Date.parse(user.planExpiresAt) <= now.getTime()) return user;
   const amount = PLANS[user.plan].credits;
+  if (amount <= 0) return user;
   user.credits += amount;
   user.lastGrantAt = now.toISOString();
   db.credits.push({

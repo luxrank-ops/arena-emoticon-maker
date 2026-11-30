@@ -697,7 +697,7 @@ export function PhotoCutoutStudio({
           <span className="chip !bg-mint/10 !text-ink">{t('AI 생성 없음 · 즉시 완성', 'No AI generation · instant')}</span>
           <span className="chip !bg-white">{t('사진·영상은 기기 안에서만', 'Photos & videos stay on device')}</span>
           <span className="chip !bg-white">{t('움직이는 카톡 움티 지원 (APNG·GIF)', 'Animated Kakao sticker supported')}</span>
-          <span className="chip !bg-white">{t('크레딧 0 · 무료', '0 credits · free')}</span>
+          <span className="chip !bg-white">{t('충전 없이 무료', 'Free · no top-up')}</span>
         </div>
       </header>
 
@@ -1282,7 +1282,7 @@ export function PhotoCutoutStudio({
                     </span>
                     <span className="mt-0.5 block text-[10px] leading-relaxed text-sub">
                       {t(
-                        '사진을 올리고 악세사리를 고르면 AI가 머리카락·조명·각도에 맞춰 모자·뿔·산타복·한복을 직접 그려요. (AI 컷 만들기 · 크레딧)',
+                        '사진을 올리고 악세사리를 고르면 AI가 머리카락·조명·각도에 맞춰 모자·뿔·산타복·한복을 직접 그려요. (AI 4컷 미리보기)',
                         'Upload the photo, pick an accessory, and AI draws the hat, antlers, Santa suit or hanbok around your hair, light and angle. (AI cuts · credits)',
                       )}
                     </span>

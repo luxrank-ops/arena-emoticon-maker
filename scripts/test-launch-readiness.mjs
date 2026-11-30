@@ -81,7 +81,7 @@ check('원가 보호 플래그 기본값 유지(관리자 전용)', adminAccess.
 check('env 예시도 fail-closed 기본값', read('.env.example').includes('ADMIN_LOGIN_ANY_IDENTIFIER=0'));
 
 // ── 8. 결제 미연동 시 충전 버튼 · 잘못된 JSON 400 ────────────
-check('요금제 화면이 결제 가능 여부로 크레딧 충전 버튼을 막음', pricingPage.includes('paymentsUnavailable()') && pricingPage.includes('충전 준비 중'));
+check('가격표는 결제 준비 여부를 안내하며 충전 상품 버튼을 제공하지 않음', pricingPage.includes('paymentsUnavailable()') && !pricingPage.includes('CheckoutButton') && pricingPage.includes('신규 판매는 종료'));
 const apiLib = read('src/lib/api.ts');
 check('깨진 JSON 본문은 400 INVALID_JSON 으로 응답', apiLib.includes('e instanceof SyntaxError') && apiLib.includes("fail('INVALID_JSON'") && /INVALID_JSON'[\s\S]{0,80}?400\)/.test(apiLib));
 check('검증 오류(ZodError) 응답은 그대로 유지', apiLib.includes("fail('INVALID_INPUT'") && apiLib.includes('422'));

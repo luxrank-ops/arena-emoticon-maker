@@ -187,7 +187,7 @@ export function QuoteShop({
         <span className="chip shrink-0 !bg-white">ORIGINAL · 개인 사용권</span>
       </div>
 
-      {!isAuthenticated ? <p className="rounded-xl border-2 border-line bg-paper p-4 text-xs leading-relaxed text-sub">게스트 구매는 이 세션에 연결됩니다. 다른 기기에서도 구매한 팩을 사용하려면 <Link href="/login" className="font-bold text-coralink underline">로그인</Link>한 뒤 구매해 주세요.</p> : null}
+      {!isAuthenticated && credits > 0 ? <p className="rounded-xl border-2 border-line bg-paper p-4 text-xs leading-relaxed text-sub">게스트 구매는 이 세션에 연결됩니다. 다른 기기에서도 구매한 팩을 사용하려면 <Link href="/login" className="font-bold text-coralink underline">로그인</Link>한 뒤 구매해 주세요.</p> : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="대사 팩 선택">
         {packs.map((pack, index) => {
@@ -195,7 +195,7 @@ export function QuoteShop({
           const selected = pack.id === currentPack.id;
           return (
             <button key={pack.id} type="button" aria-pressed={selected} onClick={() => selectPack(pack.id)} className={clsx('card h-full min-h-[120px] p-3 text-left transition hover:-translate-y-0.5 sm:p-4', index === packs.length - 1 && packs.length % 2 === 1 && 'col-span-2 sm:col-span-1', selected && 'ring-4 ring-coral/30')} style={{ background: selected ? `${pack.accent}20` : undefined }}>
-              <div className="flex items-start justify-between gap-2"><span className="text-2xl" aria-hidden="true">{pack.emoji}</span><span className={clsx('chip !px-2 !py-0.5 !text-[10px]', packOwned ? '!bg-mint/10 !text-ink' : '!bg-cream')}>{packOwned ? pack.priceCredits === 0 ? '무료' : '보유함' : `${pack.priceCredits}크레딧`}</span></div>
+              <div className="flex items-start justify-between gap-2"><span className="text-2xl" aria-hidden="true">{pack.emoji}</span><span className={clsx('chip !px-2 !py-0.5 !text-[10px]', packOwned ? '!bg-mint/10 !text-ink' : '!bg-cream')}>{packOwned ? pack.priceCredits === 0 ? '무료' : '보유함' : credits > 0 ? `기존 ${pack.priceCredits}크레딧` : '기존 보유자용'}</span></div>
               <h2 className="mt-2 text-sm font-black">{pack.title}</h2>
               <p className="mt-1 text-[11px] leading-snug text-sub">{pack.genre} · {pack.lineCount}컷</p>
             </button>
@@ -228,13 +228,13 @@ export function QuoteShop({
         <div className="space-y-4">
           <div className="card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><p className="text-sm font-black">{owned ? '전체 팩 사용 중' : '미리보기 2컷 공개 중'}</p><p className="mt-1 text-xs text-sub">{owned ? `${currentPack.lineCount}컷 모두 선택하고 PNG·ZIP으로 저장할 수 있어요.` : `전체 ${currentPack.lineCount}컷 · ${currentPack.priceCredits}크레딧 · 구매 후 워터마크 없음`}</p></div>
-              <span className="chip !bg-cream">보유 {unlimited ? '차감 없음' : `${credits}크레딧`}</span>
+              <div><p className="text-sm font-black">{owned ? '전체 팩 사용 중' : '미리보기 2컷 공개 중'}</p><p className="mt-1 text-xs text-sub">{owned ? `${currentPack.lineCount}컷 모두 선택하고 PNG·ZIP으로 저장할 수 있어요.` : `전체 ${currentPack.lineCount}컷 · 기존 구매자·기존 잔액 이용 전용`}</p></div>
+              <span className="chip !bg-cream">기존 보유 {unlimited ? '차감 없음' : `${credits}크레딧`}</span>
             </div>
             {!owned ? (
               <div className="mt-4 rounded-xl border-2 border-line bg-cream p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-lg font-black">{currentPack.priceCredits}크레딧</p><p className="text-xs text-sub">한 번 구매하면 계속 사용 · 개인 메신저 사용권</p></div><button className="btn-primary" disabled={busy || credits < currentPack.priceCredits} onClick={purchase}>{busy ? '구매 중…' : '이 대사 팩 구매'}</button></div>
-                {credits < currentPack.priceCredits ? <p className="mt-2 text-xs font-bold text-coralink">크레딧이 부족해요. <Link href="/pricing" className="underline">충전하러 가기 →</Link></p> : null}
+                <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-black">기존 잔액 {currentPack.priceCredits}크레딧으로 열기</p><p className="text-xs text-sub">새 결제·충전 없이 기존 잔액만 이용 · 개인 메신저 사용권</p></div><button className="btn-primary" disabled={busy || credits < currentPack.priceCredits} onClick={purchase}>{busy ? '구매 중…' : '기존 잔액으로 열기'}</button></div>
+                {credits < currentPack.priceCredits ? <p className="mt-2 text-xs font-bold text-coralink">신규 크레딧 충전은 제공하지 않습니다. 무료 테마와 이미 보유한 콘텐츠는 계속 이용할 수 있어요.</p> : null}
               </div>
             ) : (
               <button className="btn-dark mt-4 w-full !py-3" disabled={zipBusy || currentPack.access !== 'FULL'} onClick={downloadZip}>{zipBusy ? 'ZIP 만드는 중…' : `전체 ${currentPack.lineCount}컷 ZIP 다운로드`}</button>

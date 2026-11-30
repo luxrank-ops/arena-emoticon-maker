@@ -12,6 +12,11 @@ function getKV(): any {
   return null;
 }
 
+/** Production paid output must not disappear with a single process. Images may stay in CF KV while metadata uses CAS. */
+export function hasPersistentImageStore(): boolean {
+  return !!getKV() || hasFirestore();
+}
+
 export function newImageId(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);

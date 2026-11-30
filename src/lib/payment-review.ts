@@ -14,7 +14,7 @@ export interface PaymentReviewItem {
   canRecover: boolean;
 }
 
-/** 결제키가 저장됐지만 지급되지 않은 주문과 PAID·원장 불일치를 찾는다. 결제키는 노출하지 않는다. */
+/** 결제 식별자가 준비됐지만 승인 여부가 미확인인 주문과 PAID·원장 불일치를 찾는다. 결제키는 노출하지 않는다. */
 export function paymentReviewItems(db: DB): PaymentReviewItem[] {
   return db.orders.flatMap((order): PaymentReviewItem[] => {
     const base = {

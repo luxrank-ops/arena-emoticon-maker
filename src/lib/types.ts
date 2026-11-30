@@ -212,6 +212,10 @@ export interface Frame {
   accessoryIds?: string[];
   /** AI 생성 이미지 ID (`/api/images/<id>`) */
   imageId?: string;
+  /** 지정 팩 구매에 포함된 고화질 결과가 성공적으로 제공된 시각 */
+  finalizedAt?: string;
+  finalRenderAttempts?: number;
+  finalRenderLease?: { id: string; expiresAt: number };
   /** 앱이 합성하는 글자·이펙트 레이어 (PNG/GIF/APNG/ZIP 에 모두 반영) */
   textLayers?: TextLayer[];
   /** 2단 합체 콤보에서 위/아래 조각 */
@@ -220,7 +224,7 @@ export interface Frame {
   comboPairId?: string;
   /** 운영 검토 후 숨긴 콘텐츠 — 다시 생성하거나 이미지를 제공하지 않는다 */
   hiddenAt?: string;
-  /** 무료 미리보기 팩에서 결제 후 고화질(최종 품질)로 다시 그린 시각 — 같은 컷을 반복해서 다시 그리지 않는다 */
+  /** main의 이전 고화질 완료 필드. finalizedAt과 동등한 완료 표식으로 읽고 신규 성공 시 함께 기록한다. */
   hiResAt?: string;
 }
 
@@ -260,7 +264,8 @@ export interface Pack {
   renderer?: 'ai';
   /**
    * 무료 미리보기 팩 (2026-11-27 원가 절감 개편).
-   *  · 팩 구성은 12컷 그대로이고, 무료로는 앞 `sampleCuts`(기본 4컷)만 Flash 로 그려 워터마크로 보여 준다.
+   *  · 팩 구성은 12컷 그대로이고, 무료로는 앞 `sampleCuts`(신규 팩은 4컷)만 Flash 로 그려 워터마크로 보여 준다.
+   *  · sampleCuts가 없는 기존 팩은 종전의 cuts(12컷) 미리보기로 유지한다.
    *  · 나머지 컷은 이미지 없이 잠금 상태로 두고, 단건 완성권(₩5,900~₩7,900) 결제로 unlockedAt 이 채워지면
    *    이어서 12컷 전체를 고화질로 그려 준다.
    */
@@ -271,6 +276,8 @@ export interface Pack {
   unlockSku?: string;
   /** 잠금 해제 뒤 고화질(Pro 모델)로 다시 그린 시각 */
   hiResAt?: string;
+  /** 유료 팩 완성을 위한 사진 재확인 일일 예산(원본 사진·연락처는 저장하지 않는다) */
+  fulfillmentPreparations?: { day: string; count: number };
   /**
    * 비식별 렌더 스냅샷 (팔레트 + 얼굴 시그니처 + 화풍).
    * 얼굴 프로필은 24시간 뒤 파기되므로, 팩이 그 뒤에도 계속 렌더되려면
@@ -308,7 +315,7 @@ export interface CreditEntry {
     | 'REFUND'
     | 'PURCHASE'
     | 'ADMIN_GIFT'
-    /** 친구 초대 보상 — 초대받은 사람이 처음 체험/가입했을 때 3컷 지급 */
+    /** 기존에 기록된 친구 초대 보상 — 신규 적립 종료 */
     | 'REFERRAL';
   /** 초대 보상 상세 (초대한 사람에게만) */
   memo?: string;
@@ -329,7 +336,7 @@ export interface QuotePurchase {
 export interface Order {
   id: string;
   userId: string;
-  /** unlock = 단건 팩 잠금 해제, subscription = Creator Pro 1개월 이용권 */
+  /** unlock = 지정 팩 완성, subscription/credits/goods = 기존 주문 이행·복구 전용 */
   kind: 'subscription' | 'credits' | 'goods' | 'unlock';
   sku: string;
   title: string;
@@ -342,13 +349,19 @@ export interface Order {
   paidAt?: string;
   consentAt?: string;
   paymentKey?: string;
+  /** 2 = 크레딧 없는 지정 팩 단건 판매. 과거 승인 복구는 기존 스냅샷을 사용한다. */
+  checkoutVersion?: 2;
+  paymentMethod?: 'CARD' | 'NAVERPAY' | 'TOSSPAY';
+  consentVersion?: string;
+  /** 결제 당시 특정 상품·제공량·약관의 스냅샷(구매자 연락처는 포함하지 않음) */
+  consentSnapshot?: { sku: string; packId: string; cuts: number; amount: number; termsVersion: string; refundVersion: string };
   /** 회원 정보와 생성물은 삭제하고 법정 결제 기록만 남긴 시각 */
   accountDeletedAt?: string;
   /** 잠금 해제 주문이 가리키는 팩 */
   packId?: string;
 }
 
-/** 친구 초대 추적 — 초대한 사람 1명당 3컷(크레딧) 보상, 1회만 지급 */
+/** 친구 초대 추적 — 신규 보상 0, 기존 기록의 보상 약속만 1회 이행 */
 export interface Referral {
   id: string;
   inviterId: string;

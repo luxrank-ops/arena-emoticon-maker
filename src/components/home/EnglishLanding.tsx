@@ -35,7 +35,7 @@ function heroSpec(src: string, emotion: Emotion): StickerSpec {
 
 const questions = [
   { q: 'What happens to my photo?', a: 'Your photo stays temporarily in this browser tab and is sent to Google Gemini only for character analysis and image generation. The original photo is not stored on our servers. Generated character drafts and stickers are saved with your pack.' },
-  { q: 'How many stickers can I make?', a: 'Choose a 12- or 24-cut character pack, or a 12- or 16-cut photo-sticker pack. Each generated cut uses one credit; regenerating an AI cut also uses one. You can preview your character before creating a full pack.' },
+  { q: 'How many stickers can I make?', a: 'Preview a watermarked 12-cut pack free, then pay once to complete that specific pack. Person ₩5,900, pet ₩6,900, duo ₩7,900. No top-ups, credit grants, subscription, or automatic renewal.' },
   { q: 'Can I write my own captions?', a: 'Yes. Pick a natural English preset or type your own line in the editor. AI regeneration is asked to preserve your caption exactly, and you can keep editing without regenerating.' },
   { q: 'Are these official KakaoTalk emoticons?', a: 'No. Download PNG or GIF files and share them in chats that support image stickers. Submission and acceptance to the Kakao emoticon store are separate processes and are not guaranteed.' },
 ];
@@ -117,7 +117,7 @@ export function EnglishLanding({ aiEnabled = true }: { aiEnabled?: boolean }) {
         <div className="wrap">
           <p className="eyebrow">STYLE IT YOUR WAY</p>
           <h2 className="h2 mt-2">Straight from the photo, or drawn anew.</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-sub">The default is the photo cut — your picture, background removed, one line added, free. AI redraw adds six free art styles, eleven with a plan.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-sub">The default is the photo cut — your picture, background removed, one line added, free. AI previews are separate from the free photo-cutout tool; paid completion applies only to the 12-cut pack you select.</p>
           <div className="mt-7 flex flex-wrap gap-2">{tonesForLocale('en').map((tone) => <span key={tone.id} className="chip !bg-white !px-4 !py-2">{tone.label}</span>)}</div>
           <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">{STYLE_TILES.map((tile) => <figure key={tile.src} className="card overflow-hidden p-2"><Image src={tile.src} alt={`${tile.label.en} style sample`} width={240} height={240} className="aspect-square rounded-xl object-contain" /><figcaption className="py-2 text-center text-xs font-black">{tile.label.en}</figcaption></figure>)}</div>
         </div>
@@ -135,7 +135,7 @@ export function EnglishLanding({ aiEnabled = true }: { aiEnabled?: boolean }) {
           <p className="eyebrow text-coralink">KILLER THEMES · 12 CUTS</p>
           <h2 id="en-killer" className="h2 mt-2">The two packs people make most</h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-sub">
-            Preview all twelve cuts with a watermark for free. Unlock only the pack you love — ₩5,900 per pack (duo ₩7,900 · pet ₩6,900).
+            Preview four cuts with a watermark once per account, then complete that same 12-cut pack. Unlock only the pack you love — ₩5,900 per pack (duo ₩7,900 · pet ₩6,900).
           </p>
           <div className="mt-6 grid gap-3 md:grid-cols-2">
             <Link href="/en/studio/upload?format=duo-chemi" className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-pop">
@@ -153,8 +153,8 @@ export function EnglishLanding({ aiEnabled = true }: { aiEnabled?: boolean }) {
           </div>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-line bg-white p-4"><p className="text-xs font-black uppercase tracking-widest text-sub">Single pack</p><p className="mt-1 text-xl font-black">₩5,900</p><p className="mt-1 text-[11px] text-sub">12-cut unlock · high-res transparent PNG · ZIP</p></div>
-            <div className="rounded-2xl border border-line bg-white p-4"><p className="text-xs font-black uppercase tracking-widest text-sub">Theme credits</p><p className="mt-1 text-xl font-black">₩9,900 ~ ₩22,000</p><p className="mt-1 text-[11px] text-sub">30 · 48 · 80 credits, never expire</p></div>
-            <div className="rounded-2xl border border-line bg-white p-4"><p className="text-xs font-black uppercase tracking-widest text-sub">Creator Pro</p><p className="mt-1 text-xl font-black">₩19,900 / mo</p><p className="mt-1 text-[11px] text-sub">80 credits/mo · 32 motion cuts · commercial licence · submission sheet</p></div>
+            <div className="rounded-2xl border border-line bg-white p-4"><p className="text-xs font-black uppercase tracking-widest text-sub">Pet pack</p><p className="mt-1 text-xl font-black">₩6,900</p><p className="mt-1 text-[11px] text-sub">12 pet stickers · initial full-quality completion · PNG/ZIP</p></div>
+            <div className="rounded-2xl border border-line bg-white p-4"><p className="text-xs font-black uppercase tracking-widest text-sub">Duo pack</p><p className="mt-1 text-xl font-black">₩7,900</p><p className="mt-1 text-[11px] text-sub">12 duo stickers · one-time payment · no stored balance</p></div>
           </div>
         </div>
       </section>

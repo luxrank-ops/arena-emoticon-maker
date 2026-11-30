@@ -13,8 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = tr(locale, '친구 초대 — 이모티학', 'Invite friends — EmotiHak');
   const description = tr(
     locale,
-    '친구가 내 링크로 처음 미리보기 팩을 만들면 나에게 3컷 자동 지급. 하루 최대 5명.',
-    'When a friend makes their first preview pack with my link, I get 3 cuts. Up to 5 friends a day.',
+    '친구에게 4컷 워터마크 미리보기를 공유하세요. 신규 크레딧 보상 없이 함께 만들 수 있어요.',
+    'Share a one-time free 4-cut watermarked preview with friends. No new credit rewards.',
   );
   return {
     title,
@@ -38,16 +38,16 @@ export default async function InvitePage() {
     <section className="mx-auto w-full max-w-xl px-4 py-8 sm:py-12">
       <div className="card p-6 sm:p-8">
         <span className="chip !border-primary/20 !bg-primary/10 !text-primary-dark">
-          {tr(locale, '친구 초대 보너스', 'Invite bonus')}
+          {tr(locale, '친구에게 공유', 'Share with friends')}
         </span>
         <h1 className="mt-4 break-keep text-2xl font-black leading-tight sm:text-3xl">
-          {tr(locale, '친구가 만들면 나에게 3컷', 'Friends create, I get 3 cuts')}
+          {tr(locale, '우리 같이 이모티콘 만들어요', 'Create stickers together')}
         </h1>
         <p className="mt-2 break-keep text-sm leading-relaxed text-sub">
           {tr(
             locale,
-            '내 초대 링크로 들어온 친구가 처음 미리보기 팩을 완성하면 보너스가 자동 지급됩니다.',
-            'When a friend from my link finishes their first preview pack, the bonus lands automatically.',
+            '친구도 무료 4컷 미리보기로 시작할 수 있어요. 신규 초대 적립은 종료했지만 기존 보상과 이미 기록된 약속은 보존합니다.',
+            'Friends can start with a one-time free 4-cut preview. New referral credit rewards have ended; existing rewards and recorded commitments are preserved.',
           )}
         </p>
         <div className="mt-6">

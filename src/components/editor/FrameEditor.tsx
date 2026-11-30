@@ -30,6 +30,8 @@ export function FrameEditor({
   aiPack,
   seasonAccessories = [],
   unlimited = false,
+  legacyCredits = 0,
+  needsSecondPhoto = false,
 }: {
   frame: FrameView;
   packId: string;
@@ -42,7 +44,11 @@ export function FrameEditor({
   /** 오픈한 시즌팩의 AI 악세사리 — 오픈 전에는 빈 배열 */
   seasonAccessories?: { id: string; name: string; emoji: string }[];
   unlimited?: boolean;
+  legacyCredits?: number;
+  needsSecondPhoto?: boolean;
 }) {
+  const [credits, setCredits] = useState(legacyCredits);
+  const canRedraw = unlimited || credits > 0;
   const [frame, setFrame] = useState(initial);
   const [exporting, setExporting] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -103,6 +109,7 @@ export function FrameEditor({
   // 대사·표정을 저장한 뒤 같은 사진으로 컷을 다시 그린다
   async function redraw() {
     setRedrawError(null);
+    if (!canRedraw) { setRedrawError('추가 AI 다시 그리기는 기존 잔액·구매 자격이 있는 경우에만 이용할 수 있습니다. 최초 고화질 완성·실패 문의는 팩 화면과 고객센터를 이용해 주세요.'); return; }
     const photo = loadPhoto(`pack:${packId}`);
     if (!photo) {
       setNeedPhoto(true);
@@ -112,10 +119,11 @@ export function FrameEditor({
     setRedrawing(true);
     try {
       await patch({ line: frame.line, emotion, comicExpressionId: comicId, presetId }, true);
-      const url = await renderImage({ kind: 'frame', frameId: frame.id, force: true, accessoryIds: selectedAccessories }, photo, `pack:${packId}`, subjectKind);
+      const url = await renderImage({ kind: 'frame', frameId: frame.id, force: true, accessoryIds: selectedAccessories }, photo, `pack:${packId}`, subjectKind, needsSecondPhoto ? `duo:${packId}` : undefined);
       setFrame((prev) => ({ ...prev, spec: { ...prev.spec, imageUrl: url } }));
       setDrawn({ line: frame.line, emotion, accessories: selectedAccessories, comicId, presetId });
       setFrame((prev) => ({ ...prev, accessoryIds: selectedAccessories }));
+      if (!unlimited) setCredits((balance) => Math.max(0, balance - 1));
       track('frame_redraw', { emotion });
     } catch (e) {
       setRedrawError((e as Error).message);
@@ -166,7 +174,7 @@ export function FrameEditor({
               {index + 1} / {total} · {EMOTIONS[emotion].label}
             </span>
             <span className="chip !bg-cream">
-              {redrawing ? 'AI가 그리는 중…' : dirty ? '변경됨 · 다시 그리기 필요' : savedAt ? `저장됨 ${savedAt}` : '자동 저장'}
+              {redrawing ? 'AI가 그리는 중…' : !canRedraw ? '추가 다시 그리기 · 기존 구매자 이용 전용' : dirty ? '변경됨 · 다시 그리기 필요' : savedAt ? `저장됨 ${savedAt}` : '자동 저장'}
             </span>
           </div>
           <div className={clsx('p-4', spec.background === 'transparent' ? 'checker' : 'bg-cream')}>
@@ -202,15 +210,16 @@ export function FrameEditor({
             <ConsistencyNotice scope={`pack:${packId}`} subjectKind={subjectKind} />
             <p className="text-sm font-black">AI로 다시 그리기</p>
             <p className="mt-1 text-[12px] leading-relaxed text-sub">
-              대사, 표정 또는 악세사리를 바꾼 뒤 다시 그리면 같은 사진을 참고해 이 컷을 새로 만듭니다. 보통 20~40초 걸립니다. {unlimited ? '관리자는 크레딧이 차감되지 않습니다.' : '1크레딧이 차감되며, 실패 시 자동 복구를 시도합니다.'}
+              대사, 표정 또는 악세사리를 바꾼 뒤 다시 그리면 같은 사진을 참고해 이 컷을 새로 만듭니다. 보통 20~40초 걸립니다. {unlimited ? '확인된 구매 자격·관리자는 크레딧이 차감되지 않습니다.' : '기존 보유 잔액 1크레딧을 사용하며, 실패 시 자동 복구를 시도합니다. 신규 충전은 없습니다.'}
             </p>
             <button
               className="btn-primary mt-3 w-full !py-3 text-sm"
-              disabled={redrawing || (!dirty && !needPhoto)}
+              disabled={redrawing || !canRedraw || (!dirty && !needPhoto)}
               onClick={redraw}
             >
               {redrawing ? 'AI가 그리는 중…' : dirty ? `바뀐 내용으로 다시 그리기 · ${unlimited ? '크레딧 차감 없음' : '1크레딧'}` : '대사·표정·악세사리를 바꾸면 활성화돼요'}
             </button>
+            {!canRedraw ? <p className="mt-2 text-xs leading-relaxed text-sub">지정 팩의 최초 고화질 완성은 <Link href={`/studio/pack/${packId}`} className="text-coralink underline">내 팩 화면</Link>에서 추가 차감 없이 진행합니다. 생성 실패·하자는 <Link href="/support" className="text-coralink underline">고객센터</Link>에 문의해 주세요.</p> : null}
             {needPhoto ? (
               <label className="btn-ghost mt-2 w-full cursor-pointer !py-2 text-center text-xs">
                 사진 다시 올리기
@@ -333,7 +342,7 @@ export function FrameEditor({
 
         {aiPack ? <div className="card p-5">
           <p className="text-sm font-black">코믹 감정 표현 24종</p>
-          <p className="mt-1 text-xs leading-relaxed text-sub">선택하면 표정과 추천 문구가 바뀝니다. 위의 다시 그리기를 눌러 개별 이미지에 적용해 주세요. {unlimited ? '관리자는 크레딧이 차감되지 않습니다.' : '다시 그리기는 1크레딧입니다.'}</p>
+          <p className="mt-1 text-xs leading-relaxed text-sub">선택하면 표정과 추천 문구가 바뀝니다. 위의 다시 그리기를 눌러 개별 이미지에 적용해 주세요. {unlimited ? '확인된 구매 자격·관리자는 크레딧이 차감되지 않습니다.' : '다시 그리기는 기존 잔액 1크레딧을 사용하며 신규 충전은 없습니다.'}</p>
           <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="코믹 감정 표현 선택">
             {COMIC_EXPRESSIONS.map((item) => <button type="button" key={item.id} aria-pressed={comicId === item.id} disabled={redrawing} onClick={() => { setComicId(item.id); setPresetId(null); setEmotion(item.emotion); setFrame((prev) => ({ ...prev, line: item.line, presetId: undefined })); }} className={clsx('rounded-xl border-2 px-3 py-2 text-left text-xs font-bold', comicId === item.id ? 'border-ink bg-lemon/30 text-ink' : 'border-line text-sub')}><span aria-hidden="true">{item.emoji}</span> {item.label}</button>)}
           </div>

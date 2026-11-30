@@ -168,8 +168,8 @@ export const MENU_SHEET: MenuEntry[] = [
     emoji: '💳',
     ko: '요금제',
     en: 'Pricing',
-    descKo: '완성권·크레딧·Creator Pro',
-    descEn: 'Completions, credits, Creator Pro',
+    descKo: '지정 12컷 완성팩 · 1회 결제',
+    descEn: 'Specific 12-cut packs · pay once',
   },
   {
     key: 'help',

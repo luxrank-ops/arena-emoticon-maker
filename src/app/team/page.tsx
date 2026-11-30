@@ -47,7 +47,7 @@ const KO: ChannelLandingCopy = {
     '마음에 들면 단건 완성권 5,900원으로 잠금 해제 — 나머지 8컷까지 12컷 완성',
   ],
   faq: [
-    { q: '회사에서 써도 되나요?', a: '내 대화방에 보내는 용도는 자유롭게 쓸 수 있습니다. 상업적 이용(광고·판매)은 Creator Pro 라이선스가 필요합니다.' },
+    { q: '회사에서 써도 되나요?', a: '내 대화방에 보내는 용도는 자유롭게 쓸 수 있습니다. 신규 완성팩에 광고·판매용 라이선스는 포함되지 않으며, 상업용 이용권을 새로 판매하지 않습니다. 기존에 구매한 라이선스는 당시 조건에 따릅니다.' },
     { q: '사진이 서버에 저장되나요?', a: '아니요. 원본은 서버에 저장하지 않고 분석용 특징만 잠시 사용 후 파기합니다.' },
     { q: '무료로 어디까지 되나요?', a: '4컷 워터마크 미리보기까지 무료입니다. 단건 팩 완성권(5,900원)으로 잠금 해제하면 나머지 8컷까지 그려 12컷 전체를 받습니다.' },
   ],
@@ -73,7 +73,7 @@ const EN: ChannelLandingCopy = {
     'Unlock (₩5,900) to finish the remaining 8 cuts for all 12',
   ],
   faq: [
-    { q: 'Can I use these at work?', a: 'Yes for your own chats. Commercial use (ads, resale) needs the Creator Pro license.' },
+    { q: 'Can I use these at work?', a: 'Yes for your own chats. New packs do not include commercial rights for ads or resale. Commercial licences are not newly sold; previously purchased licences keep their original terms.' },
     { q: 'Are my photos stored?', a: 'No. Originals are never stored; only analysis features are briefly used and purged.' },
     { q: 'What is free?', a: 'The watermarked 4-cut preview is free. The ₩5,900 unlock finishes the remaining 8 cuts for all 12.' },
   ],

@@ -24,7 +24,7 @@ import type { PackExportState } from '@/lib/packs';
 import { packDisplayTitle } from '@/lib/pack-title';
 import type { ReviewSheet } from '@/lib/reviewer-sheet';
 import type { ReferralSummary } from '@/lib/referral';
-import { PREVIEW_FREE_CUTS, PREVIEW_WATERMARK, TRIAL_MESSAGES } from '@/lib/trial-policy';
+import { PREVIEW_WATERMARK, TRIAL_MESSAGES } from '@/lib/trial-policy';
 
 export function PackViewer({
   pack: initialPack,
@@ -49,7 +49,7 @@ export function PackViewer({
   exportState?: PackExportState;
   reviewSheet?: ReviewSheet | null;
   invite?: ReferralSummary | null;
-  /** 토스 결제가 준비됐는지 — 아니면 잠금 해제 버튼을 '결제 준비 중'으로 막는다 */
+  /** 상점 결제 설정이 준비됐는지 — 아니면 잠금 해제 버튼을 '결제 준비 중'으로 막는다 */
   checkoutReady?: boolean;
   locale?: Locale;
 }) {
@@ -94,25 +94,27 @@ export function PackViewer({
   const unlocked = exportState?.unlocked ?? !watermark;
   const locked = !unlocked;
   /** 무료로 그리는 컷 수 — 앞 4컷(2×2). 나머지는 잠금 해제 후 이어서 그린다. */
-  const previewSampleCount = initialPack.preview ? Math.min(total, initialPack.preview.sampleCuts ?? PREVIEW_FREE_CUTS) : total;
+  const previewSampleCount = initialPack.preview ? Math.min(total, initialPack.preview.sampleCuts ?? initialPack.preview.cuts) : total;
   /** 아직 결제 전인 미리보기 팩 — 잠금 컷은 AI 생성을 요청하지 않는다(원가 방어). */
   const previewLocked = locked && !!initialPack.preview;
   const lockWatermark = initialPack.preview?.watermark ?? PREVIEW_WATERMARK;
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
-  const finalizedRef = useRef(new Set<string>());
+  const previewBatchRef = useRef(false);
+  const finalBatchRef = useRef(false);
+  const [finalErrors, setFinalErrors] = useState<Record<string, string>>({});
   const duoScope = `duo:${initialPack.id}` as const;
   const closeSheet = useCallback(() => { setSelectedId(null); setShareLink(null); }, []);
 
   // AI 컷 생성: 아직 이미지가 없는 컷만 3개씩 병렬로 만든다 (사진은 이 탭의 임시 보관본)
   //  · 무료 미리보기 팩은 앞 4컷만 그린다 — 5~12번째 컷은 잠금 해제(unlocked) 뒤에 이어서 그린다.
   useEffect(() => {
-    if (!aiPack) return;
-    const missing = frames
-      .filter((f) => !f.spec.imageUrl && !genErrors[f.id])
-      .filter((f) => !(previewLocked && f.index >= previewSampleCount))
-      .map((f) => f.id);
+    // Read browser-only photo links after hydration, including already completed packs.
+    if (formatInfo?.needsSecondPhoto) setSecondPreview(loadPhoto(duoScope));
+    if (!aiPack || previewBatchRef.current || (initialPack.preview && unlocked)) return;
+    const missing = frames.filter((f) => !f.spec.imageUrl && !genErrors[f.id])
+      .filter((f) => !(previewLocked && f.index >= previewSampleCount)).map((f) => f.id);
     if (missing.length === 0) return;
     const photo = loadPhoto(`pack:${initialPack.id}`);
     if (!photo) {
@@ -125,6 +127,7 @@ export function PackViewer({
       // 두 번째 사진이 없으면 생성 요청을 보내지 않는다 (서버도 SECOND_PHOTO_REQUIRED 로 막는다)
       if (!duo) return;
     }
+    previewBatchRef.current = true;
     setGenerating(true);
     void runLimited(missing, 3, async (id) => {
       try {
@@ -133,32 +136,30 @@ export function PackViewer({
       } catch (e) {
         setGenErrors((prev) => ({ ...prev, [id]: locale === 'en' ? 'Generation failed. Try again.' : (e as Error).message }));
       }
-    }).finally(() => setGenerating(false));
+    }).finally(() => { previewBatchRef.current = false; setGenerating(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genRound]);
 
-  // 잠금 해제 직후: 미리보기(Flash)로 그린 4컷을 고화질(화풍별 최상위 모델)로 한 번 다시 그린다.
-  //  · 컷별 hiResAt 으로 1회만 마무리한다(반복 호출로 원가가 나가지 않게) · 추가 결제 없음(finalize).
-  //  · 나머지 8컷은 위 생성 효과가 잠금 해제 후에 이어서 그린다.
+  // 구매에 포함된 고화질 결과 1개/컷. 완료 여부는 서버가 컷별로 보관한다.
+  // 탭 종료·부분 실패 후에도 미완료 컷만 재개한다. 최종 결과 재요청은 서버에서 멱등 처리한다.
   useEffect(() => {
-    if (locked || !initialPack.preview) return;
-    const todo = frames.filter((frame) => frame.spec.imageUrl && !frame.hiResAt && !finalizedRef.current.has(frame.id));
-    if (todo.length === 0) return;
+    if (locked || !initialPack.preview || finalBatchRef.current || frames.every((frame) => frame.finalizedAt)) return;
     const photo = loadPhoto(`pack:${initialPack.id}`);
-    if (!photo) return;
-    const ids = todo.map((frame) => frame.id);
-    for (const id of ids) finalizedRef.current.add(id);
+    if (!photo) { setPhotoMissing(true); return; }
+    if (formatInfo?.needsSecondPhoto) { const second = loadPhoto(duoScope); setSecondPreview(second); if (!second) return; }
+    finalBatchRef.current = true;
     setFinalizing(true);
+    setFinalErrors({});
+    const ids = frames.filter((frame) => !frame.finalizedAt).map((frame) => frame.id);
     void runLimited(ids, 2, async (id) => {
       try {
         const url = await renderImage({ kind: 'frame', frameId: id, finalize: true }, photo, `pack:${initialPack.id}`, initialPack.subjectKind ?? 'person', formatInfo?.needsSecondPhoto ? duoScope : undefined);
-        setFrames((prev) => prev.map((frame) => (frame.id === id ? { ...frame, hiResAt: new Date().toISOString(), spec: { ...frame.spec, imageUrl: url } } : frame)));
-      } catch {
-        // 한 컷 실패는 무시한다 — 필요하면 '실패한 컷 다시 그리기'로 재시도한다.
-        finalizedRef.current.delete(id);
+        setFrames((prev) => prev.map((frame) => (frame.id === id ? { ...frame, finalizedAt: new Date().toISOString(), spec: { ...frame.spec, imageUrl: url } } : frame)));
+      } catch (error) {
+        setFinalErrors((prev) => ({ ...prev, [id]: (error as Error).message }));
       }
-    }).finally(() => setFinalizing(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }).finally(() => { finalBatchRef.current = false; setFinalizing(false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only explicit retry/photo changes start a new batch, not each completed cut.
   }, [locked, genRound]);
 
   async function copyInvite() {
@@ -224,6 +225,8 @@ export function PackViewer({
   const visible = frames.map((f) => ({ ...f, ready: aiPack ? !!f.spec.imageUrl : f.ready }));
   const ready = visible.filter((f) => f.ready).length;
   const done = ready >= total;
+  const finalCount = frames.filter((frame) => frame.finalizedAt).length;
+  const finalComplete = !initialPack.preview || locked || finalCount === total;
   /** 잠금(미리보기) 상태에서는 무료 4컷 기준으로 진행률을 보여 준다. */
   const previewTotal = Math.min(total, previewSampleCount);
   const previewReady = visible.filter((f) => f.ready && f.index < previewSampleCount).length;
@@ -234,6 +237,7 @@ export function PackViewer({
   const selectedFrame = visible.find((frame) => frame.id === selectedId && frame.ready) ?? null;
 
   async function downloadOne(f: FrameView) {
+    if (locked || (initialPack.preview && !f.finalizedAt)) { setSheetNotice(t('이 컷의 고화질 완성이 끝나면 저장할 수 있어요.', 'Save this cut after full-quality completion.')); return; }
     setActionBusy('download');
     setSheetNotice(null);
     try {
@@ -252,7 +256,7 @@ export function PackViewer({
     setSheetNotice(null);
     setShareLink(null);
     try {
-      const blob = await renderPngBlob(f.spec, { watermark, watermarkText: lockWatermark, ...frameOpts });
+      const blob = await renderPngBlob(f.spec, { watermark: watermark || !!(initialPack.preview && !f.finalizedAt), watermarkText: lockWatermark, ...frameOpts });
       const filename = `${initialPack.id}-${f.index + 1}-${f.label}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
       const title = t(`이모티학 ${f.label} 이모티콘`, `EmotiHak ${f.label} sticker`);
@@ -449,7 +453,7 @@ export function PackViewer({
           <div>
             <p className="text-sm font-black">{packTitle}</p>
             <p className="text-xs text-sub">
-              {t(`${initialPack.size}컷 · ${initialPack.creditsSpent}크레딧 사용`, `${initialPack.size} cuts · ${initialPack.creditsSpent} credits used`)}{' '}·{' '}
+              {initialPack.creditsSpent > 0 ? t(`${initialPack.size}컷 · 기존 잔액 ${initialPack.creditsSpent} 사용`, `${initialPack.size} cuts · ${initialPack.creditsSpent} legacy credits used`) : t(`${initialPack.size}컷 · 지정 팩`, `${initialPack.size} cuts · specific pack`)}{' '}·{' '}
               {formatKstDateTime(initialPack.createdAt)}
             </p>
             {petDieCut ? (
@@ -490,7 +494,7 @@ export function PackViewer({
               {t('잠금 해제하고 내려받기', 'Unlock to download')}
             </a>
           ) : (
-            <button className="btn-dark !py-2 text-xs" disabled={!done || zipBusy} onClick={downloadZip}>
+            <button className="btn-dark !py-2 text-xs" disabled={!done || !finalComplete || zipBusy} onClick={downloadZip}>
               {zipBusy ? t('ZIP 만드는 중…', 'Preparing ZIP…') : t('전체 PNG ZIP 다운로드', 'Download all PNGs (.zip)')}
             </button>
           )}
@@ -508,13 +512,19 @@ export function PackViewer({
         {notice ? <p className="mt-2 text-xs font-bold text-mint">{notice}</p> : null}
       </div>
 
+      {!locked && initialPack.preview ? <section className="card-flat p-4" aria-live="polite">
+        <p className="text-sm font-black">{t(`구매한 팩 고화질 완성 ${finalCount}/${total}`, `Purchased pack: ${finalCount}/${total} full-quality cuts`)}</p>
+        <p className="mt-1 text-xs leading-relaxed text-sub">{t('최초 고화질 완성은 추가 차감 없이 제공됩니다. 이 화면을 유지해 주세요. 완료된 컷은 재생성하지 않으며 실패한 컷만 다시 시도합니다.', 'Initial full-quality completion is included. Keep this screen open. Completed cuts are not regenerated; only failed cuts are retried.')}</p>
+        {Object.keys(finalErrors).length > 0 ? <><ul className="mt-2 space-y-1 text-xs text-coralink">{Object.entries(finalErrors).map(([id, message]) => <li key={id}>{t(`컷 ${(frames.find((frame) => frame.id === id)?.index ?? 0) + 1}`, `Cut ${(frames.find((frame) => frame.id === id)?.index ?? 0) + 1}`)}: {message}</li>)}</ul><button type="button" className="btn-ghost mt-3 !py-2 text-xs" disabled={finalizing} onClick={() => setGenRound((round) => round + 1)}>{t('미완료 고화질 컷 다시 확인', 'Retry unfinished full-quality cuts')}</button><Link href="/support" className="ml-3 text-xs font-bold text-coralink underline">{t('추가 결제 없이 고객센터 문의', 'Contact support without paying again')}</Link></> : null}
+      </section> : null}
+
       {locked ? (
         <section id="unlock" className="card overflow-hidden scroll-mt-24 border-2 border-primary/40 p-0">
           <div className="bg-primary/10 px-5 py-4">
             <p className="text-xs font-black uppercase tracking-widest text-primary-dark">LOCKED PREVIEW</p>
             <h2 className="mt-1 text-xl font-black break-keep">{t(`무료 ${previewTotal}컷 미리보기 — 잠금 해제하면 ${total}컷 완성`, `Free ${previewTotal}-cut preview — unlock to get all ${total}`)}</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-sub">
-              {t(TRIAL_MESSAGES.lockedExport, 'The four cuts you see are a watermarked preview. Unlock to draw the remaining cuts and download all stickers in high resolution.')}
+              {previewTotal === 4 ? t(TRIAL_MESSAGES.lockedExport, 'The four cuts you see are a watermarked preview. Unlock to draw the remaining cuts and download all stickers in high resolution.') : t('이 팩의 미리보기는 워터마크가 포함됩니다. 그 팩을 1회 결제하면 지정한 12컷을 고화질로 완성하고 저장할 수 있어요.', 'These preview cuts are watermarked. Pay once to complete and save this specified 12-cut pack at full quality.')}
             </p>
           </div>
           <div className="p-5">
@@ -530,24 +540,24 @@ export function PackViewer({
               <p className="text-2xl font-black">{(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}<span className="text-sm font-bold text-sub">원</span></p>
             </div>
             <ul className="mt-3 grid gap-1.5 text-[12px] leading-relaxed text-ink/80 sm:grid-cols-2">
-              <li>· {t(`나머지 ${lockedCutCount}컷을 이어서 그려 ${total}컷 전체 완성`, `The remaining ${lockedCutCount} cuts are drawn to finish all ${total}`)}</li>
-              <li>· {t('고화질 · 투명 PNG', 'High-resolution transparent PNGs')}</li>
-              <li>· {t('워터마크 제거 · 카카오·라인 규격 ZIP', 'No watermark · Kakao / LINE spec ZIP')}</li>
-              <li>· {t('대사·표정 계속 편집', 'Keep editing captions and expressions')}</li>
+              <li>· {lockedCutCount > 0 ? t(`나머지 ${lockedCutCount}컷을 이어서 그려 ${total}컷 전체 완성`, `The remaining ${lockedCutCount} cuts are drawn to finish all ${total}`) : t('지정한 12컷 모두 고화질 완성', 'Full-quality completion of all 12 specified cuts')}</li>
+              <li>· {t('워터마크 제거', 'No watermark')}</li>
+              <li>· {t('투명 PNG 12개 ZIP', 'ZIP of 12 transparent PNGs')}</li>
+              <li>· {t('최초 고화질 완성 포함 · 무제한 생성 아님', 'Initial full-quality completion · not unlimited generation')}</li>
             </ul>
             <div className="mt-4">
               <CheckoutButton
                 sku={exportState?.unlockSku ?? 'pack-unlock-single'}
                 packId={initialPack.id}
-                disabled={!checkoutReady}
-                label={checkoutReady
+                disabled={!checkoutReady || !displayDone || total !== 12}
+                label={checkoutReady && displayDone && total === 12
                   ? t(`${(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}원으로 잠금 해제`, `Unlock for ₩${(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}`)
-                  : t('결제 준비 중', 'Payment preparing')}
+                  : t(displayDone ? '결제 준비 중' : '미리보기 완료 후 구매', displayDone ? 'Payment preparing' : 'Complete the preview first')}
                 className="btn-primary w-full !py-4 text-base"
               />
             </div>
             <p className="mt-2 text-center text-[10px] leading-relaxed text-sub">
-              {t(`결제 즉시 나머지 ${lockedCutCount}컷까지 그려 ${total}컷을 완성하고, 미리보기 컷은 고화질로 다시 그립니다. 디지털 콘텐츠 사용 시작 후에는 청약철회가 제한될 수 있어요.`, 'Right after payment the remaining cuts are drawn to complete the pack, and preview cuts are re-rendered at full quality. Digital content usage limits cancellation.')}
+              {t('승인 확인 후 팩 화면에서 나머지 컷 생성과 미리보기 컷의 고화질 완성을 진행합니다. 같은 원본 사진이 필요할 수 있어요. 제공이 시작된 부분의 청약철회는 법령상 제한될 수 있으며 미제공·하자 등 권리는 별도입니다.', 'After approval, open this pack to generate the remaining cuts and complete preview cuts at full quality. You may need the same original photos. Statutory rights for undelivered or defective content remain.')}
             </p>
             {formatInfo?.needsSecondPhoto ? (
               <p className="mt-1 text-center text-[10px] font-bold text-coralink">{t('2인 케미 팩 완성권 7,900원이 적용됩니다.', 'The duo chemistry unlock (₩7,900) applies.')}</p>
@@ -563,9 +573,9 @@ export function PackViewer({
         <section className="card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-black">🎁 {t('친구 초대하고 3컷 무료 해제', 'Invite a friend, unlock 3 free cuts')}</p>
+              <p className="text-sm font-black">🎁 {t('친구에게 미리보기 공유', 'Share the preview with a friend')}</p>
               <p className="mt-1 text-[11px] leading-relaxed text-sub">
-                {t(`내 초대 링크로 친구가 처음 미리보기 팩을 만들면 ${invite.rewardCuts}컷이 무료로 쌓여요. 지금까지 ${invite.invited}명 초대 · ${invite.earnedCuts}컷 적립.`, `When a friend makes their first preview pack from your link, you earn ${invite.rewardCuts} cuts. Invited ${invite.invited} · ${invite.earnedCuts} cuts earned.`)}
+                {t('친구도 계정당 1회 무료 4컷 워터마크 미리보기로 시작할 수 있어요. 신규 초대 크레딧 보상은 종료했으며 기존 적립분은 유지됩니다.', 'Friends can start with a one-time free 4-cut watermarked preview. New referral credit rewards have ended; past rewards remain yours.')}
               </p>
             </div>
             <button type="button" onClick={() => void copyInvite()} className="btn-ghost min-h-11 shrink-0 !px-4 !py-2 text-xs">{t('초대 링크 복사', 'Copy invite link')}</button>
@@ -580,7 +590,7 @@ export function PackViewer({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="text-sm font-black">📝 {t('카카오·라인 작가 심사 시트', 'Kakao / LINE submission sheet')}</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-sub">{t('카카오 규격 ZIP에 review-sheet.txt·json으로 함께 들어갑니다. Creator Pro 전용.', 'Included in the Kakao spec ZIP as review-sheet.txt/json. Creator Pro only.')}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-sub">{t('카카오 규격 ZIP에 review-sheet.txt·json으로 함께 들어갑니다. 기존 Creator Pro 구매 자격용.', 'Included as review-sheet.txt/json for existing Creator Pro entitlements.')}</p>
             </div>
             <div className="flex gap-2">
               <button type="button" onClick={() => void copyReviewSheet()} className="btn-ghost min-h-10 !px-3 !py-1.5 text-[11px]">{t('복사', 'Copy')}</button>
@@ -816,7 +826,7 @@ export function PackViewer({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             className="btn-primary !py-2 text-xs"
-            disabled={!done || kakaoBusy || !kakao.validation.exportable || !kakao.packaging}
+            disabled={!done || !finalComplete || kakaoBusy || !kakao.validation.exportable || !kakao.packaging}
             onClick={downloadKakao}
           >
             {kakaoBusy ? '패키징 중…' : '카카오 규격 ZIP 내려받기'}
@@ -862,9 +872,9 @@ export function PackViewer({
           busy={actionBusy}
           notice={sheetNotice}
           requiresRedraw={aiPack}
-          watermark={watermark}
+          watermark={watermark || !!(initialPack.preview && !selectedFrame.finalizedAt)}
           onClose={closeSheet}
-          downloadDisabled={locked}
+          downloadDisabled={locked || !!(initialPack.preview && !selectedFrame.finalizedAt)}
           onDownload={() => {
             if (locked) {
               setSheetNotice(t('미리보기는 공유만 할 수 있어요. 잠금 해제하면 고화질로 저장할 수 있습니다.', 'Previews can be shared only. Unlock to save in high resolution.'));

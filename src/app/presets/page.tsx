@@ -30,7 +30,7 @@ export default async function PresetsPage() {
   const lp = (href: string) => localizedPath(locale, href);
 
   return (
-    <main className="wrap pb-16 pt-8 sm:pt-10">
+    <div className="wrap pb-16 pt-8 sm:pt-10">
       <nav className="mb-6 flex items-center gap-2 text-xs font-bold text-sub" aria-label={t('현재 위치', 'Breadcrumb')}>
         <Link href={lp('/')} className="hover:text-ink">{t('홈', 'Home')}</Link>
         <span>/</span>
@@ -114,6 +114,6 @@ export default async function PresetsPage() {
           'AI draws from your photo and the chosen draft, so results can differ slightly. Korean captions are composed by the app as a text layer so they stay legible.',
         )}
       </p>
-    </main>
+    </div>
   );
 }

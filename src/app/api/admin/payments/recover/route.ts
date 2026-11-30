@@ -10,7 +10,7 @@ import { withPaymentDB } from '@/lib/store';
 const schema = z.object({ orderId: z.string().min(6).max(64) });
 export const runtime = 'nodejs';
 
-/** 운영자가 토스 거래와 주문 소유자를 대조한 뒤 승인된 주문만 복구한다. */
+/** 운영자가 결제사 거래와 주문 소유자를 대조한 뒤 승인된 주문만 복구한다. */
 export async function POST(req: Request) {
   try {
     const forbidden = validateAuthRequest(req); if (forbidden) return forbidden;

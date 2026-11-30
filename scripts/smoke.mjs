@@ -81,7 +81,9 @@ const SIGNATURE = {
 
 // 세션 고정: 관리자 로그인 등이 다른 쿠키를 심어도 사용자 세션이 바뀌지 않게 한다.
 // (과거 이 때문에 '파기된 시트' 단언이 간헐적으로 404 가 됐다)
-const SID = `smoke_${Date.now().toString(36)}`;
+// CI seeds this guest's historical balance into an empty disposable Redis stub before startup.
+// Never restore new-signup grants or introduce a public reset/seed endpoint just for smoke tests.
+const SID = process.env.SMOKE_SESSION_ID || `smoke_${Date.now().toString(36)}`;
 jar.set('emotime_sid', SID);
 
 console.log(`\n이모티학 smoke test → ${BASE}\n`);
@@ -136,7 +138,7 @@ assert(chosen.status === 200 && chosen.json?.sheet?.chosenKey === 'A', 'POST /ap
 
 const pack = await req('/api/packs', { method: 'POST', body: JSON.stringify({ sheetId, size: 12 }) });
 assert(!!pack.json?.packId, 'POST /api/packs → packId');
-assert(pack.status === 200, '크레딧 충분 → 200');
+assert(pack.status === 200, '보존한 기존 잔액으로 팩 제작 → 200');
 
 const packId = pack.json.packId;
 const view = await req(`/api/packs/${packId}`);
@@ -164,29 +166,14 @@ assert(
 const laughReply = await req('/api/reply', { method: 'POST', body: JSON.stringify({ text: '야 너 또 늦었네 ㅋㅋㅋ 개웃기네' }) });
 assert(laughReply.json?.result?.mood === 'laugh', 'ㅋㅋ 대화 → 웃김 감정 판독');
 
-console.log('\n[5] 결제 · 크레딧');
+console.log('\n[5] 신규 충전 판매 차단');
 const order = await req('/api/checkout', { method: 'POST', body: JSON.stringify({ sku: 'credits-20' }) });
 if (order.status === 503) {
-  // 프로덕션 빌드에서 mock 결제가 꺼진 현재 정책을 검증한다.
+  // Production mock payments remain disabled. Positive fixed-pack payment binding is
+  // exercised in test:checkout with isolated provider responses, not by a new top-up.
   assert(order.json?.error?.code === 'PAYMENT_UNAVAILABLE', '프로덕션 mock 결제 → 503 fail-closed');
 } else {
-  assert(order.status === 200 && order.json?.order?.provider === 'mock', '로컬 개발 서버는 mock 결제만 사용');
-  assert(order.json?.order?.amount === 4900, '서버가 금액 산정 (4900)');
-  const prep = await req('/api/checkout/prepare', { method: 'POST', body: JSON.stringify({ orderId: order.json.order.id, agreeDigital: true }) });
-  assert(prep.status === 200, '결제 전 동의 저장');
-  const confirm = await req('/api/checkout/confirm', {
-    method: 'POST',
-    body: JSON.stringify({ orderId: order.json.order.id, amount: 4900, paymentKey: `mock_${order.json.order.id}` }),
-  });
-  assert(confirm.status === 200 && confirm.json?.alreadyPaid === false, 'confirm → 크레딧 지급');
-  const repeated = await req('/api/checkout/confirm', {
-    method: 'POST', body: JSON.stringify({ orderId: order.json.order.id, amount: 4900, paymentKey: `mock_${order.json.order.id}` }),
-  });
-  assert(repeated.json?.alreadyPaid === true && repeated.json?.credits === confirm.json?.credits, '중복 지급 방지');
-  const badAmount = await req('/api/checkout/confirm', {
-    method: 'POST', body: JSON.stringify({ orderId: order.json.order.id, amount: 100, paymentKey: `mock_${order.json.order.id}` }),
-  });
-  assert(badAmount.status === 409, '금액 위변조 차단');
+  assert(order.status === 400 && order.json?.error?.code === 'SKU_NOT_FOUND', '개발 환경에서도 신규 크레딧 충전 주문은 거부');
 }
 
 console.log('\n[6] 굿즈');
@@ -226,7 +213,7 @@ const kakao12 = await req(`/api/packs/${packId}/kakao`);
 assert(kakao12.json?.validation?.ok === false, '12컷 팩 → 규격 미충족(24종 필요)');
 assert(kakao12.json.validation.checks.find((c) => c.id === 'count')?.blocking === true, '24종 검사는 차단 항목');
 assert(kakao12.json.validation.checks.find((c) => c.id === 'pixel')?.pass === true, '360×360 항목 통과');
-assert(kakao12.json.packaging === false, 'Free 플랜 → 패키징(ZIP) 미제공');
+assert(kakao12.json.packaging === true, '기존 잔액 제작 팩 → 재구매 없이 ZIP 제공');
 
 console.log('\n[10] 얼굴 파기 정책');
 const cronNoAuth = await req('/api/cron/purge');

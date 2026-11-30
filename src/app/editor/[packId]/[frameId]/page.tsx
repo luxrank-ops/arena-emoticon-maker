@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { packFormatById } from '@/lib/pack-formats';
 import { isUnlimited } from '@/lib/admin-access';
 import { availableSeasonAccessories } from '@/lib/season';
 import { notFound } from 'next/navigation';
@@ -51,6 +52,8 @@ export default async function EditorPage({
         aiPack={((view.pack.renderer as any) ?? 'ai') !== 'svg'}
         seasonAccessories={availableSeasonAccessories().map((item) => ({ id: item.id, name: item.name, emoji: item.emoji }))}
         unlimited={isUnlimited(user)}
+        legacyCredits={user.credits}
+        needsSecondPhoto={!!(view.pack.format && packFormatById(view.pack.format)?.needsSecondPhoto)}
       />
     </div>
   );
