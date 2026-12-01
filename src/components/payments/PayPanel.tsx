@@ -5,6 +5,7 @@ import type { TossPaymentsWidgets, WidgetAgreementWidget, WidgetPaymentMethodWid
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { won } from '@/lib/pricing';
+import { DOWNLOAD_PERIOD_LABEL } from '@/lib/download-policy';
 import { BUSINESS } from '@/lib/business';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, portoneMethodOptions, type PaymentMethod } from '@/lib/payment-methods';
 import { isTWA } from '@/lib/twa';
@@ -145,7 +146,7 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
     {twaCreditBlocked ? <div className="mt-4 rounded-xl border border-line bg-cream p-4"><p className="text-sm font-black">앱 안에서는 웹 디지털 결제를 제공하지 않습니다</p><p className="mt-1 text-xs leading-relaxed text-sub">마켓 구매 확인·복구를 이용해 주세요. 구매 자격은 서버 검증 후 반영됩니다.</p><Link href="/billing" className="btn-primary mt-3 block w-full !py-4">구매 내역 확인</Link></div> : <>
       <label className="mt-5 flex items-start gap-3 rounded-xl border border-line bg-cream p-4 text-xs leading-relaxed text-sub">
         <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-coral" checked={agree} disabled={!available || busy} onChange={(e) => setAgree(e.target.checked)} />
-        <span><strong>[필수]</strong> 상품·금액을 확인했고, 결제 승인 후 지정한 팩의 고화질 완성과 디지털 콘텐츠 제공을 바로 시작하는 데 동의합니다. 제공이 시작된 부분의 청약철회는 법령상 제한될 수 있으나, 분리 가능한 미제공 부분·하자 등 법령상 권리는 별도입니다. <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">이용약관</Link> 및 <Link href="/refund" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">환불·청약철회 안내</Link>를 확인했습니다.</span>
+        <span><strong>[필수]</strong> 상품·금액을 확인했고, 결제 승인 후 지정한 팩의 고화질 완성과 디지털 콘텐츠 제공을 바로 시작하는 데 동의합니다. 다운로드 가능 기간은 {DOWNLOAD_PERIOD_LABEL}이며 기간 내에는 내 팩에서 횟수 제한 없이 다시 저장할 수 있습니다. 제공이 시작된 부분의 청약철회는 법령상 제한될 수 있으나, 분리 가능한 미제공 부분·하자 등 법령상 권리는 별도입니다. <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">이용약관</Link> 및 <Link href="/refund" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">환불·청약철회 안내</Link>를 확인했습니다.</span>
       </label>
       {error ? <p role="alert" className="mt-3 rounded-lg border-2 border-coral/50 bg-coral/10 p-3 text-xs font-bold text-coralink">{error} <Link href="/billing" className="underline">승인 결과 확인 →</Link></p> : null}
       <p className="mt-3 rounded-xl border border-line bg-white/70 p-3 text-[11px] leading-relaxed text-sub">판매·제공자는 {BUSINESS.name}(이모티학)이고, KG이니시스는 판매자가 아닌 결제대행사(PG)입니다. 카드 명세서 등 결제 청구는 KG이니시스 명의로 표시될 수 있습니다.</p>

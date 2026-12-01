@@ -11,6 +11,7 @@ import { headers } from 'next/headers';
 import { getLocale } from '@/lib/i18n/server';
 import { checkoutSuspended, paymentsUnavailable } from '@/lib/payments';
 import { localizedPath, tr } from '@/lib/i18n/locale';
+import { DOWNLOAD_PERIOD_LABEL, DOWNLOAD_PERIOD_LABEL_EN } from '@/lib/download-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +69,11 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
             ? t('컷을 눌러 크게 보고 저장·공유하거나 대사와 표정을 수정해 보세요. AI 이미지의 변경 사항은 다시 그리기로 적용됩니다.', 'Select a cut to preview, save, share, or edit. Regenerate AI images to apply visual changes.')
             : t(`지금은 무료 ${sampleCuts}컷 미리보기 상태예요. 컷을 눌러 공유하거나, 아래 단건 완성권으로 지정한 이 팩의 12컷을 고화질로 완성하고 투명 PNG·ZIP을 받을 수 있어요.`, `This is a free ${sampleCuts}-cut preview. Share a cut, or buy completion of this specified 12-cut pack as high-resolution transparent PNGs and a ZIP.`)}
         </p>
+        {view.exportState.unlocked ? (
+          <p className="mt-1 text-xs text-sub">
+            {t(`다운로드 가능 기간: ${DOWNLOAD_PERIOD_LABEL} · 기간 내에는 횟수 제한 없이 다시 저장(투명 PNG·ZIP)할 수 있습니다.`, `Download period: ${DOWNLOAD_PERIOD_LABEL_EN} · re-save (transparent PNG · ZIP) without limit during this period.`)}
+          </p>
+        ) : null}
       </div>
 
       <PackViewer

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BUSINESS } from '@/lib/business';
 import { pageMetadata } from '@/lib/seo';
+import { DOWNLOAD_PERIOD_NOTICE } from '@/lib/download-policy';
 
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({ path: '/refund', title: '환불·청약철회 정책 · 이모티학' });
@@ -12,14 +13,15 @@ export default function RefundPage() {
   return (
     <div className="wrap max-w-3xl py-12">
       <h1 className="h2">환불 · 청약철회 정책</h1>
-      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 12월 1일 · 버전 v1.3</p>
-      <p className="mt-3 text-xs leading-relaxed text-sub">기존 구매는 당시 조건과 관련 법령을 유지합니다. <Link href="/policies/refund-v1.2.txt" className="text-coralink underline">이전 환불 정책 v1.2</Link> · <Link href="/policies/refund-v1.1.txt" className="text-coralink underline">v1.1</Link></p>
+      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 12월 1일 · 버전 v1.4</p>
+      <p className="mt-3 text-xs leading-relaxed text-sub">기존 구매는 당시 조건과 관련 법령을 유지합니다. <Link href="/policies/refund-v1.3.txt" className="text-coralink underline">이전 환불 정책 v1.3</Link> · <Link href="/policies/refund-v1.2.txt" className="text-coralink underline">v1.2</Link> · <Link href="/policies/refund-v1.1.txt" className="text-coralink underline">v1.1</Link></p>
       <div className="mt-8 space-y-8 text-sm leading-relaxed text-sub">
         <section>
           <h2 className="text-base font-black text-ink">상품의 제공(배송) 기간</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5">
             <li><strong className="text-ink">신규 디지털 상품(지정한 12컷 완성팩):</strong> 결제 승인 후 해당 팩의 권한이 열립니다. 내 팩에서 같은 원본 사진을 사용해 12컷을 고화질로 완성한 후 워터마크 없는 투명 PNG·ZIP으로 저장합니다. 사진이 이 탭에 없으면 다시 올려야 할 수 있고, AI·네트워크 상태에 따라 시간이 소요됩니다. 별도 배송이나 다른 상품용 잔액 지급은 없습니다. 완성이 확인되지 않으면 추가 결제 없이 주문번호와 함께 고객센터로 알려 주세요.</li>
             <li><strong className="text-ink">실물 굿즈(기존 주문 한정·신규 판매 준비 중):</strong> 기존에 접수된 주문 제작 상품은 결제 후 제작 착수까지 영업일 2~3일, 제작·배송에 영업일 5~7일이 걸립니다. 배송 지연이 예상되면 주문에 안내된 연락처로 먼저 알려 드립니다.</li>
+            <li><strong className="text-ink">다운로드 가능 기간(디지털 상품):</strong> {DOWNLOAD_PERIOD_NOTICE} 받은 PNG·ZIP은 기기에 보관해 주세요. 기간이 지났더라도 생성 실패·하자·계약과 다른 제공 등 법령상 이유로 생긴 청약철회·재지급 권리는 기간과 별도로 적용됩니다.</li>
             <li><strong className="text-ink">교환:</strong> 디지털 상품은 사본이 제공되는 성질상 단순 교환이 적용되지 않으며, 대신 생성 실패·미지급 시 재지급 또는 환불로 처리합니다. 실물 굿즈는 하자·오배송 시 수령 후 7일 이내 교환을 요청할 수 있습니다.</li>
           </ul>
         </section>

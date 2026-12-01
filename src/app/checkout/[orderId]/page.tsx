@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { fixedPackSaleReady } from '@/lib/fixed-pack';
 import { BUSINESS } from '@/lib/business';
 import { isOrderPayable } from '@/lib/pricing';
+import { DOWNLOAD_PERIOD_SHORT } from '@/lib/download-policy';
 import { PaymentOrderAction } from '@/components/payments/PaymentOrderAction';
 import { PayPanel } from '@/components/payments/PayPanel';
 import { CheckoutPending } from '@/components/payments/CheckoutPending';
@@ -75,6 +76,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ order
         <p>· 결제 승인이 완료되어야 주문이 접수됩니다. 카드 정보는 이모티학에 저장되지 않습니다.</p>
         <p>· 판매·제공자는 {BUSINESS.name}(이모티학)이며, KG이니시스는 판매자가 아닌 결제대행사(PG)입니다. 카드 명세서 등 결제 청구는 KG이니시스 명의로 표시될 수 있습니다.</p>
         <p>· {order.kind === 'goods' ? '결제 후 운영자가 주문을 확인합니다.' : order.kind === 'unlock' ? '결제 승인 후 해당 팩의 최초 고화질 완성을 진행합니다. 12컷 완성 후 PNG·ZIP으로 저장할 수 있습니다.' : canRecover ? '신규 판매가 종료된 상품입니다. 이미 승인된 기존 구매의 확인·복구는 결제 내역에서 진행해 주세요.' : '신규 판매가 종료된 상품입니다. 기존 주문의 승인 결과 확인·복구는 잠시 중단되어 있으니 카드 승인 여부를 카드사·결제사 앱에서 확인한 뒤 고객센터로 문의해 주세요.'}</p>
+        {order.kind === 'unlock' ? <p>· {DOWNLOAD_PERIOD_SHORT}. 승인 후 내 팩에서 다시 저장(PNG·ZIP)할 수 있고, 기간 내에는 횟수 제한이 없습니다.</p> : null}
         <p>
           · 환불 규정은 <Link href="/refund" className="text-coralink underline">환불·청약철회 정책</Link>을
           따릅니다.
