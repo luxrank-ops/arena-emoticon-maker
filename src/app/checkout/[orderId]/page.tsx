@@ -6,8 +6,9 @@ import { DOWNLOAD_PERIOD_SHORT } from '@/lib/download-policy';
 import { PaymentOrderAction } from '@/components/payments/PaymentOrderAction';
 import { PayPanel } from '@/components/payments/PayPanel';
 import { CheckoutPending } from '@/components/payments/CheckoutPending';
+import { CheckoutUnavailable } from '@/components/payments/CheckoutUnavailable';
 import { getCurrentUser } from '@/lib/session';
-import { withDB, withPaymentDB } from '@/lib/store';
+import { isStoreBusyError, withDB, withPaymentDB } from '@/lib/store';
 import { checkoutSuspended, paymentConfirmationAvailable, paymentProvider, paymentsUnavailable, portoneClientConfig } from '@/lib/payments';
 
 export const dynamic = 'force-dynamic';
@@ -19,21 +20,33 @@ function findOrder(orderId: string, userId: string) {
   return withPaymentDB((db) => db.orders.find((o) => o.id === orderId && o.userId === userId) ?? null);
 }
 
+function findTargetPack(packId: string, userId: string) {
+  return withPaymentDB((db) => db.packs.find((pack) => pack.id === packId && pack.userId === userId) ?? null);
+}
+
 export default async function CheckoutPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
   const user = await getCurrentUser();
 
   let order: Awaited<ReturnType<typeof findOrder>> = null;
-  for (const delay of ORDER_READ_RETRY_MS) {
-    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-    order = await findOrder(orderId, user.id);
-    if (order) break;
+  let targetPack: Awaited<ReturnType<typeof findTargetPack>> = null;
+  try {
+    for (const delay of ORDER_READ_RETRY_MS) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      order = await findOrder(orderId, user.id);
+      if (order) break;
+    }
+    if (order?.packId) targetPack = await findTargetPack(order.packId, user.id);
+  } catch (error) {
+    // 결제 저장소가 준비되지 않은 상태(예: CAS 없는 Cloudflare KV 단독, 저장소 장애·경합 소진)에서는
+    // 결제 원장을 읽지 못한다. 이때 Next 기본 500 화면 대신 "결제 준비 중" 안내로 받는다.
+    if (!isStoreBusyError(error)) throw error;
+    return <CheckoutUnavailable orderId={orderId} />;
   }
 
   // 방금 만든 주문이 아직 원격 저장소에 보이지 않는 경우 — 404 대신 잠깐 기다리게 한다(클라이언트 폴링).
   if (!order) return <CheckoutPending orderId={orderId} />;
 
-  const targetPack = order.packId ? await withPaymentDB((db) => db.packs.find((pack) => pack.id === order!.packId && pack.userId === user.id) ?? null) : null;
   const portone = portoneClientConfig();
   const canRecover = paymentConfirmationAvailable();
   // KG이니시스 V2는 구매자 이메일이 필수라, 로그인 회원은 가입 이메일을 기본값으로 넘긴다.
