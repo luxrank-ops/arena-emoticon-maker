@@ -511,6 +511,16 @@ export class StoreBusyError extends Error {
   }
 }
 
+/**
+ * 결제 저장소 미준비(STORE_BUSY) 판별.
+ *  · 서버 컴포넌트에서 예외를 잡아 사용자용 안내 화면으로 바꿀 때 쓴다.
+ *  · instanceof 는 번들 경계가 다르면 깨질 수 있어 code 도 함께 본다.
+ */
+export function isStoreBusyError(error: unknown): boolean {
+  if (error instanceof StoreBusyError) return true;
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'STORE_BUSY';
+}
+
 function mergeById<T>(
   localArr: T[],
   remoteArr: T[],
