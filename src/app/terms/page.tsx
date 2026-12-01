@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/seo';
+import { DOWNLOAD_PERIOD_LABEL } from '@/lib/download-policy';
 
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({ path: '/terms', title: '이용약관 · 이모티학' });
@@ -33,7 +34,7 @@ const SECTIONS = [
   },
   {
     h: '제7조 (유료 서비스 및 결제)',
-    p: '신규 웹 판매는 지정한 일반 12컷 완성팩 5,900원, 반려동물 12컷 완성팩 6,900원, 2인 케미 12컷 완성팩 7,900원(부가세 포함)이며, 구매 대상 팩·수량·최종 금액을 결제 전에 표시합니다. 다른 상품에 쓸 잔액·포인트·크레딧은 지급하지 않고 정기결제·자동 갱신도 없습니다. 결제 승인 후 팩의 권한이 열리고 팩 화면에서 최초 고화질 완성·워터마크 제거·투명 PNG·ZIP 저장을 제공합니다. 같은 원본 사진을 다시 올려야 할 수 있으며 생성 상태에 따라 시간이 소요됩니다. 완료된 컷은 같은 결과를 재제공하고 실패한 컷은 컷당 최대 3회 시도 후 고객센터에서 이행 또는 환불을 확인합니다. 결제는 포트원(PortOne)을 거쳐 KG이니시스 등 결제대행사를 통해 처리되며, 해당 상점에 승인·설정된 수단만 제공합니다. 앱마켓 결제는 해당 마켓 정책을 따릅니다. 크레딧 팩·크레딧 포함 Pro·가입 및 무료 월간 크레딧·신규 초대 보상은 새로 판매·지급하지 않습니다. 기존 잔액·구매 권리·이미 승인된 결제의 이행 및 당시 기록된 초대 보상 약속은 보존하며 일방적으로 소급 만료시키지 않습니다.',
+    p: `신규 웹 판매는 지정한 일반 12컷 완성팩 5,900원, 반려동물 12컷 완성팩 6,900원, 2인 케미 12컷 완성팩 7,900원(부가세 포함)이며, 구매 대상 팩·수량·최종 금액을 결제 전에 표시합니다. 다른 상품에 쓸 잔액·포인트·크레딧은 지급하지 않고 정기결제·자동 갱신도 없습니다. 결제 승인 후 팩의 권한이 열리고 팩 화면에서 최초 고화질 완성·워터마크 제거·투명 PNG·ZIP 저장을 제공합니다. 다운로드 가능 기간은 ${DOWNLOAD_PERIOD_LABEL}이며, 그 기간에는 내 팩에서 횟수 제한 없이 다시 저장할 수 있습니다. 회사가 보장하는 다운로드 가능 최대 기간이 이 기간이며, 기간이 지난 뒤에는 재다운로드를 보장하지 않습니다. 회원이 팩을 직접 삭제하거나 탈퇴하면 그 시점부터는 다시 저장할 수 없습니다. 같은 원본 사진을 다시 올려야 할 수 있으며 생성 상태에 따라 시간이 소요됩니다. 완료된 컷은 같은 결과를 재제공하고 실패한 컷은 컷당 최대 3회 시도 후 고객센터에서 이행 또는 환불을 확인합니다. 결제는 포트원(PortOne)을 거쳐 KG이니시스 등 결제대행사를 통해 처리되며, 해당 상점에 승인·설정된 수단만 제공합니다. 앱마켓 결제는 해당 마켓 정책을 따릅니다. 크레딧 팩·크레딧 포함 Pro·가입 및 무료 월간 크레딧·신규 초대 보상은 새로 판매·지급하지 않습니다. 기존 잔액·구매 권리·이미 승인된 결제의 이행 및 당시 기록된 초대 보상 약속은 보존하며 일방적으로 소급 만료시키지 않습니다.`,
   },
   {
     h: '제7조의2 (결제대행사 고지)',
@@ -65,8 +66,8 @@ export default function TermsPage() {
   return (
     <div className="wrap max-w-3xl py-12">
       <h1 className="h2">이용약관</h1>
-      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 12월 1일 · 버전 v1.3</p>
-      <p className="mt-3 text-xs leading-relaxed text-sub">이 안내는 신규 단건 상품에 적용됩니다. 기존 구매는 구매 당시 조건과 관련 법령에 따르며 불리하게 소급 변경하지 않습니다. <Link href="/policies/terms-v1.2.txt" className="text-coralink underline">이전 이용약관 v1.2</Link> · <Link href="/policies/terms-v1.1.txt" className="text-coralink underline">v1.1</Link></p>
+      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 12월 1일 · 버전 v1.4</p>
+      <p className="mt-3 text-xs leading-relaxed text-sub">이 안내는 신규 단건 상품에 적용됩니다. 기존 구매는 구매 당시 조건과 관련 법령에 따르며 불리하게 소급 변경하지 않습니다. <Link href="/policies/terms-v1.3.txt" className="text-coralink underline">이전 이용약관 v1.3</Link> · <Link href="/policies/terms-v1.2.txt" className="text-coralink underline">v1.2</Link> · <Link href="/policies/terms-v1.1.txt" className="text-coralink underline">v1.1</Link></p>
       <div className="mt-8 space-y-6">
         {SECTIONS.map((s) => (
           <section key={s.h}>

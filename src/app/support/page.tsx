@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BUSINESS } from '@/lib/business';
 import { pageMetadata } from '@/lib/seo';
+import { DOWNLOAD_PERIOD_NOTICE } from '@/lib/download-policy';
 
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({ path: '/support', title: '고객센터 · 이모티학' });
@@ -42,6 +43,10 @@ export default function SupportPage() {
           {
             q: '구매한 팩의 고화질 완성이 실패했어요.',
             a: '같은 팩 화면에서 미완료 고화질 컷을 다시 확인해 주세요. 완료된 컷은 재생성하지 않고, 실패한 컷은 최대 3회 시도한 뒤 고객센터에서 추가 결제 없이 이행·환불을 확인합니다. 기존 잔액으로 다시 그리다 실패한 경우에는 자동 잔액 복구를 시도합니다.',
+          },
+          {
+            q: '다운로드는 언제까지 가능한가요?',
+            a: `${DOWNLOAD_PERIOD_NOTICE} 다운로드 기간과 관계없이 생성 실패·하자·계약과 다른 제공에 관한 법령상 권리는 별도로 확인합니다.`,
           },
           {
             q: '얼굴이 잘 안 나와요.',

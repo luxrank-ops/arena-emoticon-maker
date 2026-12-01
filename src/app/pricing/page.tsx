@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { BUSINESS } from '@/lib/business';
 import { PLAN_DISCLOSURES, PRICE_TIERS } from '@/lib/pricing';
+import { DOWNLOAD_PERIOD_NOTICE } from '@/lib/download-policy';
 import { getCurrentUser } from '@/lib/session';
 import { isFullAccess, planLabel } from '@/lib/admin-access';
 import { checkoutSuspended, paymentsUnavailable } from '@/lib/payments';
@@ -29,6 +30,10 @@ const FAQ = [
   {
     q: '결제하면 바로 저장할 수 있나요?',
     a: '승인 후 해당 팩의 권한이 열리고, 팩 화면에서 12컷을 고화질로 완성합니다. 원본 사진이 이 탭에 없으면 같은 사진을 다시 올려 주세요. 생성 시간은 네트워크와 AI 상태에 따라 달라집니다. 저장한 PNG는 사진처럼 메신저로 보낼 수 있습니다.',
+  },
+  {
+    q: '다운로드는 언제까지 받을 수 있나요?',
+    a: `${DOWNLOAD_PERIOD_NOTICE} 기간이 지난 뒤의 재다운로드는 보장하지 않으니, 완성한 컷과 ZIP은 받은 뒤 기기에 보관해 주세요. 다운로드 기간이 지났더라도 생성 실패·하자·계약과 다른 제공 등 법령상 권리는 제한되지 않으며 고객센터에서 확인합니다.`,
   },
   {
     q: '계속 다시 생성할 수 있나요?',
