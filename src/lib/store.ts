@@ -226,6 +226,67 @@ export function storeBackend(): 'file' | 'kv' | 'firestore' {
   return getDriver()?.backend ?? 'file';
 }
 
+/** DB 배열별 건수 (이관 전후 대사용) */
+export function countStoreEntries(db: Partial<DB>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(db)) {
+    if (Array.isArray(value)) out[key] = value.length;
+  }
+  return out;
+}
+
+/**
+ * CF KV 샤드에 실제 데이터가 있는지 (이관 여부 판단용, 쓰기 없음).
+ *  · 'empty'   : 샤드가 비어 있거나 바인딩이 없다 → 빈 새 저장소로 시작해도 잃을 데이터가 없다
+ *  · 'data'    : 사용자·팩·이미지 바인딩 등이 남아 있다 → 이관 없이 전환하면 안 된다
+ *  · 'unknown' : KV 읽기 장애 → 확인되지 않았으므로 보수적으로 '데이터 있음' 처럼 다룬다
+ */
+export async function cloudflareStorePresence(): Promise<'empty' | 'data' | 'unknown'> {
+  const kv = getCFKV();
+  if (!kv) return 'empty';
+  try {
+    const [rawUsers, rawPacks, legacy] = await Promise.all([
+      kvGetSafe(kv, 'emotime:shard:users'),
+      kvGetSafe(kv, 'emotime:shard:packs'),
+      kvGetSafe(kv, 'emotime:store'),
+    ]);
+    if (!rawUsers && !rawPacks && !legacy) return 'empty';
+    for (const raw of [rawUsers, rawPacks]) {
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw) as { data?: Partial<DB> };
+        if (Object.values(parsed.data ?? {}).some((v) => Array.isArray(v) && v.length > 0)) return 'data';
+      } catch {
+        return 'unknown';
+      }
+    }
+    if (legacy) {
+      try {
+        const parsed = JSON.parse(legacy) as Partial<DB>;
+        if (Object.values(parsed).some((v) => Array.isArray(v) && v.length > 0)) return 'data';
+        return 'empty';
+      } catch {
+        return 'unknown';
+      }
+    }
+    return 'empty';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * CF KV 샤드를 지금 그대로 읽어 하나의 스냅샷(JSON)으로 만든다 — **쓰기 없음**.
+ *  · Firestore 이관의 원본이다. 이벤트 로그(events)는 인스턴스 로컬 기록이라 옮기지 않는다.
+ *  · 샤드 병합·만료 세션 정리는 운영 읽기 경로(withCloudflareKV)와 같은 코드를 쓴다.
+ */
+export async function readCloudflareSnapshotRaw(): Promise<{ raw: string; counts: Record<string, number> } | null> {
+  if (!getCFKV()) return null;
+  const db = await withCloudflareKV((current) => current, false, { persist: false });
+  const snapshot = { ...db, events: [] };
+  return { raw: JSON.stringify(snapshot), counts: countStoreEntries(snapshot) };
+}
+
 /** 원격이 최근에 실패했는지 (일정 시간 후 자동 재시도) */
 function remoteUsable(): boolean {
   return !!getDriver() && Date.now() >= state.remoteDownUntil;
@@ -425,6 +486,18 @@ async function withRemote<T>(fn: (db: DB) => T | Promise<T>, strict = false): Pr
       return fallbackLocal(fn);
     }
 
+    // ── 빈 Firestore 로 시작 금지 (2026-12-02) ─────────────────────
+    // STORE_BACKEND 를 이관 전에 firestore 로 바꾸면 사용자·팩·주문이 없는 빈 DB 를 보게 된다.
+    // (docs/PAYMENT_OPERATIONS.md §3 "빈 DB 전환 금지") CF KV 샤드에 데이터가 남아 있으면
+    // 빈 저장소에 첫 쓰기를 만드는 대신 결제·저장을 멈추고 이관이 필요함을 알린다.
+    if (driver.backend === 'firestore' && snap.raw === null && getCFKV()) {
+      const presence = await cloudflareStorePresence();
+      if (presence !== 'empty') {
+        state.lastError = 'store: firestore is empty while cloudflare kv still holds data (migration not run)';
+        throw new StoreBusyError('저장소 이관이 끝나지 않아 잠시 저장을 멈췄습니다. 잠시 후 다시 시도해 주세요');
+      }
+    }
+
     // ── KV → Firestore 1회 승계 ─────────────────────────────────
     // Firestore 가 비어 있고 KV 자격증명이 남아 있으면, 기존 운영 데이터를 한 번만 옮긴다.
     // (백엔드 교체 배포에서 사용자·주문이 사라지지 않게. 이후에는 KV 를 읽지 않는다)
@@ -505,8 +578,8 @@ function backoffMs(attempt: number): number {
  */
 export class StoreBusyError extends Error {
   readonly code = 'STORE_BUSY';
-  constructor() {
-    super('요청이 몰려 저장하지 못했습니다. 잠시 후 다시 시도해 주세요');
+  constructor(message = '요청이 몰려 저장하지 못했습니다. 잠시 후 다시 시도해 주세요') {
+    super(message);
     this.name = 'StoreBusyError';
   }
 }
@@ -562,7 +635,13 @@ async function kvPutSafe(kv: any, key: string, value: string): Promise<void> {
   }
 }
 
-async function withCloudflareKV<T>(fn: (db: DB) => T | Promise<T>, _strict = false): Promise<T> {
+async function withCloudflareKV<T>(
+  fn: (db: DB) => T | Promise<T>,
+  _strict = false,
+  /** persist=false → 읽기·병합만 하고 샤드/이미지 바인딩을 쓰지 않는다(이관 스냅샷·진단용) */
+  opts: { persist?: boolean } = {},
+): Promise<T> {
+  const persist = opts.persist !== false;
   const kv = getCFKV();
   const shardUpdated = state.shardUpdatedAt!;
   const deleted = state.deletedIds!;
@@ -747,19 +826,21 @@ async function withCloudflareKV<T>(fn: (db: DB) => T | Promise<T>, _strict = fal
   for (const id of prevFaceIds) if (!curFaceIds.has(id)) deleted.add(id);
 
   const writes: Promise<void>[] = [];
-  for (const s of db.sheets) {
-    for (const v of s.variants) {
-      if (v.imageId && prevVarImgs.get(`${s.id}:${v.key}`) !== v.imageId) {
-        imgMap.set(`var:${s.id}:${v.key}`, v.imageId);
-        writes.push(kvPutSafe(kv, `emotime:var:${s.id}:${v.key}`, v.imageId));
+  if (persist) {
+    for (const s of db.sheets) {
+      for (const v of s.variants) {
+        if (v.imageId && prevVarImgs.get(`${s.id}:${v.key}`) !== v.imageId) {
+          imgMap.set(`var:${s.id}:${v.key}`, v.imageId);
+          writes.push(kvPutSafe(kv, `emotime:var:${s.id}:${v.key}`, v.imageId));
+        }
       }
     }
-  }
-  for (const p of db.packs) {
-    for (const f of p.frames) {
-      if (f.imageId && prevFrmImgs.get(f.id) !== f.imageId) {
-        imgMap.set(`frm:${f.id}`, f.imageId);
-        writes.push(kvPutSafe(kv, `emotime:frm:${f.id}`, f.imageId));
+    for (const p of db.packs) {
+      for (const f of p.frames) {
+        if (f.imageId && prevFrmImgs.get(f.id) !== f.imageId) {
+          imgMap.set(`frm:${f.id}`, f.imageId);
+          writes.push(kvPutSafe(kv, `emotime:frm:${f.id}`, f.imageId));
+        }
       }
     }
   }
@@ -771,23 +852,23 @@ async function withCloudflareKV<T>(fn: (db: DB) => T | Promise<T>, _strict = fal
   const aSheets = snapSheets();
   const aPacks = snapPacks();
 
-  if (aUsers !== bUsers || (!rawUsers && legacyDB)) {
+  if (persist && (aUsers !== bUsers || (!rawUsers && legacyDB))) {
     shardUpdated.users = writeTime;
     writes.push(kvPutSafe(kv, 'emotime:shard:users', JSON.stringify({ updatedAt: writeTime, data: JSON.parse(aUsers) })));
   }
-  if (aPrep !== bPrep || (!rawPrep && legacyDB)) {
+  if (persist && (aPrep !== bPrep || (!rawPrep && legacyDB))) {
     shardUpdated.prep = writeTime;
     writes.push(kvPutSafe(kv, 'emotime:shard:prep', JSON.stringify({ updatedAt: writeTime, data: JSON.parse(aPrep) })));
   }
-  if (aFaces !== bFaces || (!rawFaces && legacyDB)) {
+  if (persist && (aFaces !== bFaces || (!rawFaces && legacyDB))) {
     shardUpdated.faces = writeTime;
     writes.push(kvPutSafe(kv, 'emotime:shard:faces', JSON.stringify({ updatedAt: writeTime, data: JSON.parse(aFaces) })));
   }
-  if (aSheets !== bSheets || (!rawSheets && legacyDB)) {
+  if (persist && (aSheets !== bSheets || (!rawSheets && legacyDB))) {
     shardUpdated.sheets = writeTime;
     writes.push(kvPutSafe(kv, 'emotime:shard:sheets', JSON.stringify({ updatedAt: writeTime, data: JSON.parse(aSheets) })));
   }
-  if (aPacks !== bPacks || (!rawPacks && legacyDB)) {
+  if (persist && (aPacks !== bPacks || (!rawPacks && legacyDB))) {
     shardUpdated.packs = writeTime;
     writes.push(kvPutSafe(kv, 'emotime:shard:packs', JSON.stringify({ updatedAt: writeTime, data: JSON.parse(aPacks) })));
   }
