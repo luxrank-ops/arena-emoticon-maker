@@ -48,8 +48,12 @@ async function waitForStub() {
 // ── CF KV 메모리 어댑터 (읽기만 일어나야 한다) ─────────────────
 const kvStore = new Map<string, string>();
 let puts = 0;
+let failGets = false;
 (globalThis as unknown as { STORE_KV: unknown }).STORE_KV = {
-  get: async (key: string) => kvStore.get(key) ?? null,
+  get: async (key: string) => {
+    if (failGets) throw new Error('synthetic kv outage');
+    return kvStore.get(key) ?? null;
+  },
   put: async (key: string, value: string) => { puts += 1; kvStore.set(key, value); },
 };
 
@@ -100,6 +104,15 @@ try {
     (error: { code?: string }) => error.code === 'STORE_BUSY',
   );
   check('이관 전에는 결제 저장소가 STORE_BUSY 로 막힌다(빈 DB 시작 금지)', true);
+
+  // 1-b) KV 읽기 장애도 '비었다'로 오인하지 않는다
+  failGets = true;
+  await assert.rejects(
+    store.withPaymentDB(() => true),
+    (error: { code?: string }) => error.code === 'STORE_BUSY',
+  );
+  failGets = false;
+  check('CF KV 읽기 장애 시에도 빈 DB 를 만들지 않는다', true);
 
   // 2) dry-run 은 읽기만
   const dry = await migrateCloudflareToFirestore();
