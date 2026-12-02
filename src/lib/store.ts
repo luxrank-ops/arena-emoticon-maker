@@ -245,10 +245,13 @@ export async function cloudflareStorePresence(): Promise<'empty' | 'data' | 'unk
   const kv = getCFKV();
   if (!kv) return 'empty';
   try {
+    // kvGetSafe 는 오류를 null 로 감춘다. 이관 판단에서는 "비었다"와 "확인 못 했다"를 구분해야 하므로
+    // 직접 읽고 예외를 'unknown' 으로 올린다.
+    const read = (key: string) => withTimeout<string | null>(kv.get(key), 3000);
     const [rawUsers, rawPacks, legacy] = await Promise.all([
-      kvGetSafe(kv, 'emotime:shard:users'),
-      kvGetSafe(kv, 'emotime:shard:packs'),
-      kvGetSafe(kv, 'emotime:store'),
+      read('emotime:shard:users'),
+      read('emotime:shard:packs'),
+      read('emotime:store'),
     ]);
     if (!rawUsers && !rawPacks && !legacy) return 'empty';
     for (const raw of [rawUsers, rawPacks]) {
