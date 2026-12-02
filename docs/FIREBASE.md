@@ -77,6 +77,27 @@ vercel env add FIRESTORE_STORE_PATH preview     # 예: emotime-preview/store
 
 등록 후 **재배포**해야 반영됩니다 (`git` push 또는 `vercel --prod`).
 
+### 2-2-b. 운영은 Cloudflare Worker 다 (2026-12-02 확인)
+
+`emotihak.com` 은 Vercel 이 아니라 Cloudflare Worker `arena-emoticon-maker` 가 서비스한다
+(`cloudflare.config.ts`, `worker/index.ts`). 따라서 운영 시크릿은 Vercel 이 아니라 Worker 에 넣는다.
+
+```bash
+wrangler secret put FIREBASE_PROJECT_ID   --name arena-emoticon-maker
+wrangler secret put FIREBASE_CLIENT_EMAIL --name arena-emoticon-maker
+wrangler secret put FIREBASE_PRIVATE_KEY  --name arena-emoticon-maker   # PEM 여러 줄 그대로
+```
+
+기존 CF KV 샤드 데이터를 옮기려면 이관 도구를 쓴다(원본 KV 는 그대로 두고, 대상이 비어 있을 때만 씀):
+
+```bash
+npm run store:migrate -- --sa /path/service-account.json          # 미리보기(쓰기 없음)
+npm run store:migrate -- --sa /path/service-account.json --apply  # 실제 이관 + 체크섬·건수 검증
+```
+
+이관 뒤 `cloudflare.config.ts` 의 `STORE_BACKEND` 를 `firestore` 로 바꿔 배포한다.
+자세한 절차·비용·롤백은 `docs/decisions/2026-12-02-firestore-migration.md` 와 `docs/PAYMENT_OPERATIONS.md` §3.
+
 > ⚠️ **프리뷰 분리 변수는 반드시 `preview` 타깃에만 넣으세요.**
 > `FIRESTORE_STORE_PATH=emotime-preview/store` 를 production 에도 걸면 **운영이 프리뷰 저장소에 씁니다**
 > (실제로 발생했던 설정 실수 — `/api/health` 의 `store.dir` 에 `firestore:emotime-preview/store` 가 찍혀 발견).
