@@ -49,7 +49,9 @@ preflight와 `hasAtomicPaymentStore()`는 설정 검사이며 실제 연결·내
 
 이 작업에서는 운영 데이터 조회·백업·이관·대사를 실행하지 않았다. 이관 완료 전에는 기존 권리도 안전 차단될 수 있으므로 고객 공지/지원 창구와 일정이 필요하다.
 
-> 2026-12-02 추가: **이관 도구·테스트·미전환 가드 구현 완료**(`docs/decisions/2026-12-02-firestore-migration.md`, `scripts/migrate-cf-kv-to-firestore.ts`, `scripts/test-store-migrate.ts` 13/13). 남은 것은 대상 Firestore/서비스 계정 준비와 위 1~10 절차 실행이다. 도구는 원본 CF KV 를 쓰지 않고(롤백 경로 보존) 대상이 비어 있을 때만 쓰며, 쓴 뒤 체크섬·건수를 대조한다. **운영 데이터 이관·전환은 아직 실행하지 않았다.**
+> 2026-12-02 추가: **이관 도구·테스트·미전환 가드 구현 완료**(`docs/decisions/2026-12-02-firestore-migration.md`, `scripts/migrate-cf-kv-to-firestore.ts`, `scripts/test-store-migrate.ts` 13/13). 도구는 원본 CF KV 를 쓰지 않고(롤백 경로 보존) 대상이 비어 있을 때만 쓰며, 쓴 뒤 체크섬·건수를 대조한다.
+>
+> **2026-12-03 이관·전환 실행 완료.** GCP `gen-lang-client-0593440339` / Firestore `(default)` · `asia-northeast3`(서울) 를 대상으로, 서비스 계정 `emotihak-firestore@…`(`roles/datastore.user`) 키를 Worker 시크릿 `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` 로 등록했다. `store:migrate --apply` 결과 `migrated`, `differences: {}`, 원본=대상 bytes 551,263 · sha256 `1e689b35…b478faa`, users 1,980 · sheets 32 · packs 7 · credits 273 · briefs 1 · orders 0(원본 KV put 0회). 같은 커밋에서 `cloudflare.config.ts` 의 `STORE_BACKEND` 를 `auto` → `firestore` 로 바꾸고 PR #171(0bcb524)로 머지·배포했다(Worker 버전 `be9656d6-3516-4efe-8dc4-44011b3da309`, 배포 `aedf22f6-ab0a-4f0c-9a0e-055beb839dd5`). 실서버 확인: `/api/health` → `store.backend=firestore`·`mode=remote`, `/api/checkout/confirm`·`/api/checkout/recover` 가 `503 PAYMENT_UNAVAILABLE` 대신 정상 분기 `404 ORDER_NOT_FOUND`, `/api/checkout` 는 `422 INVALID_INPUT`. 이미지(`img:*`)는 종전대로 `STORE_KV` 바인딩을 직접 읽고 쓴다. 원본 CF KV 는 그대로 보존 — 롤백은 `STORE_BACKEND=auto` 재배포(새 주문이 쌓인 뒤에는 §10 역대사 필요). 남은 판단은 **무료 등급(일 읽기 5만/쓰기 2만) 소모 감시**와 PG(KG이니시스) 심사·간편결제 승인이다.
 
 ## 4. 결제 설정
 
