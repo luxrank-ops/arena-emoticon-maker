@@ -49,7 +49,9 @@ export default defineConfig({
       PORTONE_STORE_ID: bindings.text("store-f9fe74e1-f7f8-4678-b4a7-7bf143b15b16"),
       // 새 주문만 중단하는 비상 스위치 (기존 승인·복구는 계속 허용)
       PAYMENT_CHECKOUT_DISABLED: bindings.text("0"),
-      STORE_BACKEND: bindings.text("auto"),
+      // 2026-12-03: CF KV 샤드 → Firestore 이관 완료(체크섬·건수 일치, scripts/migrate-cf-kv-to-firestore.ts --apply).
+      // CAS 가 필요한 결제·유료 이행 경로를 열기 위해 firestore 로 고정한다. 원본 KV 는 그대로 보존(롤백: auto).
+      STORE_BACKEND: bindings.text("firestore"),
       RATE_LIMIT_DISABLED: bindings.text("0"),
       // 구글 플레이 인앱결제 — 상품 등록·서비스 계정 준비 전에는 결제 UI 를 노출하지 않는다.
       // (구매 검증에 쓰는 GOOGLE_PLAY_SERVICE_ACCOUNT_JSON 은 Secret 으로만 둔다.)
