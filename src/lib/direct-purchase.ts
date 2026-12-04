@@ -6,11 +6,14 @@
 //     · 금액 잔액·포인트·크레딧이 아니다. 다른 유형·다른 팩·현금으로 바꾸거나 양도할 수 없다.
 //     · 적용 전(미사용)이면 청약철회·환불 대상이다.
 //  2) 기성 상품 — 이모티학 오리지널 12컷 이모티콘 팩(ready-pack-original).
-//     · 미리 정해 둔 절차적 캐릭터 12컷을 결제 승인 즉시 투명 PNG·ZIP으로 내려받는다.
+//     · 미리 만든 실사 사진 스티커 12컷(/samples/quote-photo/*.webp + 캘리그라피 대사)을
+//       결제 승인 즉시 투명 PNG·ZIP으로 내려받는다.
 //     · 다운로드 보장 기간은 download-policy(결제일로부터 1년)를 그대로 쓴다.
 // ─────────────────────────────────────────────────────────────
 import type { Emotion, Order, StickerSpec } from '@/lib/types';
-import { sampleSpec } from '@/lib/samples';
+import { DEFAULT_PALETTE, DEFAULT_SIGNATURE } from '@/lib/art/sticker';
+import { SAMPLE_CUTS } from '@/lib/quote-samples';
+import { layerFromLine, type TextLayer } from '@/lib/studio/layers';
 import { DOWNLOAD_PERIOD_DAYS } from '@/lib/download-policy';
 import { isPackUnlockSku, SKUS } from '@/lib/pricing';
 
@@ -78,15 +81,27 @@ const READY_CUTS: { emotion: Emotion; line: string }[] = [
   { emotion: 'blank', line: '...' },
 ];
 
-/** 판매하는 12컷의 고정 사양. 결정적(deterministic)이라 언제 내려받아도 같은 이미지가 나온다. */
+/** 판매하는 12컷의 고정 사양(실사 사진 컷 + 캘리그라피 대사). 결정적(deterministic)이라 언제 내려받아도 같은 이미지가 나온다. */
 export function readyPackSpecs(): StickerSpec[] {
-  return READY_CUTS.map((cut, i) => sampleSpec(0, {
-    seed: 7_301 + i * 13,
-    emotion: cut.emotion,
-    line: cut.line,
-    intensity: 80,
-    background: 'transparent',
-  }));
+  return READY_CUTS.map((cut, i) => {
+    const size = Math.min(0.16, 0.78 / Math.max(cut.line.length, 1));
+    const layer = layerFromLine(cut.line, { size, y: 0.85, decor: 'off' });
+    const textLayers: TextLayer[] = layer ? [layer] : [];
+    return {
+      seed: 7_301 + i * 13,
+      tone: 'photo-sticker',
+      palette: DEFAULT_PALETTE,
+      signature: DEFAULT_SIGNATURE,
+      emotion: cut.emotion,
+      intensity: 80,
+      prop: 'none',
+      background: 'transparent',
+      line: cut.line,
+      linePosition: 'bottom',
+      imageUrl: SAMPLE_CUTS[cut.emotion],
+      textLayers,
+    };
+  });
 }
 
 /** 기성 상품 주문의 다운로드가 보장 기간 안인지 */
