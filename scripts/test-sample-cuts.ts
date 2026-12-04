@@ -109,4 +109,15 @@ for (const cut of FACE_PHOTO_CUTS) {
   assert.ok(statSync(join(publicRoot, cut.src.replace(/^\//, ''))).size > 8_000, `${cut.src} 가 너무 작습니다`);
 }
 
-console.log('sample-cut tests: 12감정 컷 · 실사 샘플 9컷 · 히어로 3컷 · 화풍 타일 · 원본 사진 에셋 검증 통과');
+// 기성 상품(오리지널 12컷 팩)도 실사 12감정 컷 + 캘리그라피 대사 레이어로 구성된다.
+const { readyPackSpecs } = await import('../src/lib/direct-purchase');
+const readySpecs = readyPackSpecs();
+assert.equal(readySpecs.length, 12, '기성 상품은 12컷이어야 합니다');
+assert.equal(new Set(readySpecs.map((s) => s.imageUrl)).size, 12, '기성 상품 12컷은 서로 다른 실사 컷이어야 합니다');
+for (const spec of readySpecs) {
+  assert.ok(spec.imageUrl?.startsWith('/samples/quote-photo/'), `기성 상품 컷(${spec.emotion})은 실사 이미지여야 합니다`);
+  assert.ok(statSync(join(publicRoot, spec.imageUrl!.replace(/^\//, ''))).size > 8_000, `${spec.imageUrl} 가 너무 작습니다`);
+  assert.ok((spec.textLayers?.length ?? 0) > 0, `기성 상품 컷(${spec.emotion})에 대사 레이어가 있어야 합니다`);
+}
+
+console.log('sample-cut tests: 12감정 컷 · 실사 샘플 9컷 · 히어로 3컷 · 화풍 타일 · 기성 12컷 · 원본 사진 에셋 검증 통과');
