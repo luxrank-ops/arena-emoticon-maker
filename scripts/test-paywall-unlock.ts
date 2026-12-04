@@ -40,7 +40,8 @@ check('단건 팩 완성권 ₩5,900', pricing.SKUS['pack-unlock-single'].price 
 check('2인 케미 완성권 ₩7,900', pricing.SKUS['pack-unlock-duo'].price === 7900);
 check('반려동물 완성권 ₩6,900', pricing.SKUS['pack-unlock-pet'].price === 6900);
 check('신규 가격표는 일반·반려동물·2인 3종', pricing.PRICE_TIERS.map((tier) => tier.id).join(',') === 'single,pet,duo');
-check('신규 판매는 크레딧 없는 unlock 상품만', pricing.visibleSkus().length === 3 && pricing.visibleSkus().every((sku) => sku.kind === 'unlock' && sku.credits === 0));
+check('신규 판매는 크레딧 없는 unlock 3종 + 기성 상품 1종만', pricing.visibleSkus('unlock').length === 3 && pricing.visibleSkus().map((sku) => sku.sku).sort().join(',') === 'pack-unlock-duo,pack-unlock-pet,pack-unlock-single,ready-pack-original' && pricing.visibleSkus().every((sku) => (sku.kind === 'unlock' || sku.kind === 'ready') && sku.credits === 0 && sku.plan === null));
+check('기성 상품 오리지널 12컷 팩 ₩3,900', pricing.SKUS['ready-pack-original'].price === 3900 && pricing.SKUS['ready-pack-original'].kind === 'ready');
 check('Creator Pro 과거 구매 조건은 보존·신규 판매 종료', pricing.PLANS.STUDIO.credits === 80 && pricing.SKUS['plan-creator-monthly'].credits === 80 && !pricing.isPurchasableSku('plan-creator-monthly'));
 check('기존 크레딧 SKU 가격 보존·신규 판매 종료', pricing.SKUS['credits-20'].price === 4900 && pricing.visibleSkus('credits').length === 0);
 check('가입·무료 월간 크레딧은 신규 지급하지 않음', pricing.PLANS.FREE.credits === 0);

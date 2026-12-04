@@ -89,7 +89,7 @@ jar.set('emotime_sid', SID);
 console.log(`\n이모티학 smoke test → ${BASE}\n`);
 
 console.log('[1] 정적 페이지');
-for (const p of ['/', '/studio/upload', '/reply', '/brief', '/goods', '/pricing', '/billing', '/terms', '/privacy', '/refund', '/support']) {
+for (const p of ['/', '/studio/upload', '/reply', '/brief', '/goods', '/pricing', '/shop/original', '/billing', '/terms', '/privacy', '/refund', '/support']) {
   const r = await req(p);
   assert(r.status === 200, `GET ${p} → 200`);
 }

@@ -16,7 +16,8 @@ import { trialFreeEnabled } from '@/lib/admin-access';
 import { uid, withDB } from '@/lib/store';
 import { kstDateKey } from '@/lib/time';
 import { PREVIEW_FREE_CUTS, TRIAL_MESSAGES } from '@/lib/trial-policy';
-import type { TrialUsage } from '@/lib/types';
+import type { Order, TrialUsage } from '@/lib/types';
+import { paidPassCount } from '@/lib/direct-purchase';
 
 export { TRIAL_CUT_EMOTIONS, TRIAL_MESSAGES, TRIAL_VARIANT_KEYS, trialToneAllowed } from '@/lib/trial-policy';
 
@@ -167,10 +168,19 @@ export async function trialGlobalUsage(): Promise<{ day: number; month: number }
   });
 }
 
+/**
+ * 바로구매로 산 유형별 완성권은 그 유형 미리보기 팩을 새로 만들어야 쓸 수 있다.
+ * 그래서 결제 승인된 완성권 1개마다 '계정당 생애 미리보기 팩' 한도를 1 늘린다(IP·이미지 상한은 그대로).
+ */
+function limitsWithPasses(limits: TrialLimits, orders: Order[] | undefined, userId: string): TrialLimits {
+  const bonus = paidPassCount(orders, userId);
+  return bonus > 0 ? { ...limits, previewPacksPerUser: limits.previewPacksPerUser + bonus } : limits;
+}
+
 /** 읽기 전용 상태 (화면 표시·테스트용). 카운터를 만들지 않는다. */
 export async function trialStatusFor(subject: TrialSubject): Promise<TrialStatus> {
-  const limits = trialLimits();
   return withDB((db) => {
+    const limits = limitsWithPasses(trialLimits(), db.orders, subject.userId);
     const rows = Array.isArray(db.trialUsage) ? db.trialUsage : [];
     return statusFrom(rows, subject, limits);
   });
@@ -211,14 +221,14 @@ export async function consumeTrialImage(
  *  · 실제 컷 이미지는 이어지는 /api/render 가 'cut' 카운터로 한 장씩 소비한다.
  */
 export async function consumeTrialPreviewPack(subject: TrialSubject): Promise<TrialStatus> {
-  const limits = trialLimits();
   const day = dayKey();
   const month = monthOf(day);
-  const counters: Counter[] = [
-    { bucket: lifePackBucket(subject.userId), limit: limits.previewPacksPerUser, scope: 'pack' },
-    { bucket: `pack:ip:${subject.ipHash}:${day}`, limit: limits.previewPacksPerIpDay, scope: 'ip' },
-  ];
   return withDB((db) => {
+    const limits = limitsWithPasses(trialLimits(), db.orders, subject.userId);
+    const counters: Counter[] = [
+      { bucket: lifePackBucket(subject.userId), limit: limits.previewPacksPerUser, scope: 'pack' },
+      { bucket: `pack:ip:${subject.ipHash}:${day}`, limit: limits.previewPacksPerIpDay, scope: 'ip' },
+    ];
     const rows = Array.isArray(db.trialUsage) ? db.trialUsage : [];
     const imagesLeft = Math.min(
       limits.imagesPerUserDay - bucketCount(rows, `img:user:${subject.userId}:${day}`),

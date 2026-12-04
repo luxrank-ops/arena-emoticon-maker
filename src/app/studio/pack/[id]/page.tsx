@@ -12,6 +12,9 @@ import { getLocale } from '@/lib/i18n/server';
 import { checkoutSuspended, paymentsUnavailable } from '@/lib/payments';
 import { localizedPath, tr } from '@/lib/i18n/locale';
 import { DOWNLOAD_PERIOD_LABEL, DOWNLOAD_PERIOD_LABEL_EN } from '@/lib/download-policy';
+import { findUsablePass } from '@/lib/direct-purchase';
+import { withDB } from '@/lib/store';
+import { formatKstDate } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +53,10 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
   let origin = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://emotihak.com';
   try { origin = (await headers()).get('x-forwarded-host') ? `https://${(await headers()).get('x-forwarded-host')}` : origin; } catch { /* 요청 밖 */ }
   const invite = await referralSummaryFor(user.id, origin);
+  // 바로구매로 산 같은 유형 완성권이 있으면, 잠긴 미리보기 팩 화면에서 추가 결제 없이 적용할 수 있게 한다.
+  const pass = !view.exportState.unlocked && user.isAuthenticated && view.exportState.unlockSku
+    ? await withDB((db) => findUsablePass(db.orders, user.id, view.exportState.unlockSku))
+    : null;
 
   return (
     <div className="wrap py-10">
@@ -87,6 +94,7 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
         reviewSheet={reviewSheet}
         invite={invite}
         checkoutReady={!paymentsUnavailable() && !checkoutSuspended()}
+        pass={pass?.passExpiresAt ? { expiresLabel: formatKstDate(pass.passExpiresAt) } : null}
         locale={locale}
       />
     </div>

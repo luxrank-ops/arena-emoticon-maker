@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { BUSINESS } from '@/lib/business';
-import { PLAN_DISCLOSURES, PRICE_TIERS } from '@/lib/pricing';
+import { PLAN_DISCLOSURES, PRICE_TIERS, won } from '@/lib/pricing';
+import { READY_PACK, readyPackSpecs } from '@/lib/direct-purchase';
+import { BuyNowButton } from '@/components/payments/BuyNowButton';
+import { ReadyPackPreview } from '@/components/shop/ReadyPackPreview';
 import { DOWNLOAD_PERIOD_NOTICE } from '@/lib/download-policy';
 import { getCurrentUser } from '@/lib/session';
 import { isFullAccess, planLabel } from '@/lib/admin-access';
@@ -23,6 +26,14 @@ export async function generateMetadata() {
 }
 
 const FAQ = [
+  {
+    q: '요금제 카드의 바로구매는 무엇을 사는 건가요?',
+    a: '그 카드 유형(일반·반려동물·2인 케미)의 12컷 팩 1개를 완성하는 1회용 완성권입니다. 결제 승인 후 계정에 기록되고, 결제일로부터 1년 안에 같은 유형으로 만든 무료 미리보기 팩 1개를 골라 적용하면 그 팩의 나머지 8컷 생성·고화질 완성·워터마크 제거·투명 PNG·ZIP 저장이 열립니다. 금액 잔액·포인트가 아니며 다른 유형·다른 팩·현금으로 바꾸거나 양도할 수 없습니다. 적용하지 않은(미사용) 완성권은 청약철회·환불할 수 있습니다. 먼저 보고 사고 싶다면 무료 4컷 미리보기 후 팩 화면에서 결제해도 됩니다.',
+  },
+  {
+    q: '오리지널 12컷 팩은 무엇인가요?',
+    a: `이모티학이 미리 만든 오리지널 캐릭터 이모티콘 12컷입니다. 사진 업로드나 AI 생성 없이, 결제 승인 즉시 투명 PNG 12개와 ZIP으로 저장합니다. 가격은 ${won(READY_PACK.price)}원(부가세 포함)이고 다운로드 가능 기간은 결제일로부터 1년입니다.`,
+  },
   {
     q: '무엇을 구매하나요?',
     a: '무료 4컷으로 확인한 특정 팩의 12컷 완성 상품 1개입니다. 나머지 8컷 생성도 포함됩니다. 그 팩의 최초 고화질 완성, 워터마크 제거, 투명 PNG·ZIP 저장이 포함됩니다. 다른 팩에 사용할 잔액·포인트·크레딧이나 기간제 플랜을 받는 상품이 아닙니다.',
@@ -53,29 +64,51 @@ const FAQ = [
   },
 ];
 
-export default async function PricingPage() {
+export default async function PricingPage({ searchParams }: { searchParams: Promise<{ buy?: string }> }) {
+  const { buy } = await searchParams;
   const user = await getCurrentUser();
   const checkoutReady = !paymentsUnavailable() && !checkoutSuspended();
   return (
     <div className="wrap py-12">
       <div className="mx-auto max-w-2xl text-center">
-        <span className="chip !border-ink !bg-lemon !text-ink">지정 팩 · 1회 결제</span>
-        <h1 className="h1 mt-4 !text-[clamp(1.8rem,4vw,2.8rem)]">4컷을 먼저 보고,<br className="sm:hidden" /> 그 팩 하나만 완성</h1>
-        <p className="mt-3 text-sm leading-relaxed text-sub">무료 워터마크 미리보기 → 마음에 드는 팩 선택 → 1회 결제 → 고화질 완성·저장</p>
+        <span className="chip !border-ink !bg-lemon !text-ink">바로구매 · 1회 결제</span>
+        <h1 className="h1 mt-4 !text-[clamp(1.8rem,4vw,2.8rem)]">이모티콘 팩,<br className="sm:hidden" /> 지금 바로 구매</h1>
+        <p className="mt-3 text-sm leading-relaxed text-sub">완성된 오리지널 팩은 결제 즉시 저장 · 내 사진 팩은 유형별 완성권을 사거나, 무료 4컷을 먼저 보고 그 팩만 결제</p>
         <p className="mt-2 text-xs font-bold text-sub">충전 잔액·포인트 지급 없음 · 구독·자동 갱신 없음 · 표시 가격은 부가세 포함</p>
       </div>
       {!checkoutReady ? <p role="status" className="card-flat mx-auto mt-6 max-w-2xl p-4 text-center text-xs font-bold text-coralink">현재 신규 결제를 진행할 수 없습니다. 무료 미리보기와 구매 내역 조회는 계속 이용할 수 있고, 기존 주문의 승인 결과 확인·복구는 잠시 중단되어 있습니다. 카드 승인 여부는 카드사·결제사 앱에서 확인한 뒤 고객센터로 문의해 주세요.</p> : null}
       {isFullAccess(user) ? <div className="card-flat mt-6 p-4 text-sm text-sub"><strong className="text-ink">{planLabel(user)} 자격 확인됨</strong> · 기존 자격에 따른 이용 범위는 유지됩니다. 아래 가격은 신규 웹 단건 상품 안내입니다.</div> : null}
-      <div className="mt-10 grid gap-4 md:grid-cols-3">
+      <section aria-labelledby="ready-pack" className="card mt-10 grid gap-6 p-6 md:grid-cols-[1fr_1.1fr]">
+        <div>
+          <span className="rounded-full border-2 border-ink bg-coral px-3 py-1 text-[11px] font-black text-white">바로 다운로드</span>
+          <h2 id="ready-pack" className="mt-3 text-lg font-black">{READY_PACK.title}</h2>
+          <p className="mt-2 text-3xl font-black">{won(READY_PACK.price)}원<span className="text-xs font-bold text-sub"> 1회 · 부가세 포함</span></p>
+          <ul className="mt-3 space-y-1.5 text-sm text-ink/80">
+            <li>· 미리 만든 오리지널 캐릭터 이모티콘 12컷</li>
+            <li>· 투명 PNG 12개 + ZIP, 결제 승인 즉시 저장</li>
+            <li>· 사진 업로드·AI 생성 없음 · 구독·충전 없음</li>
+            <li>· 다운로드 가능 기간: 결제일로부터 1년</li>
+          </ul>
+          <div className="mt-5 grid gap-2 sm:grid-cols-2">
+            <BuyNowButton sku={READY_PACK.sku} returnTo="/pricing" autoStart={buy === READY_PACK.sku && checkoutReady} disabled={!checkoutReady} label={checkoutReady ? '바로구매' : '결제 준비 중'} className="btn-primary w-full" />
+            <Link href={READY_PACK.href} className="btn-ghost block w-full text-center">상품 상세 보기</Link>
+          </div>
+        </div>
+        <Link href={READY_PACK.href} aria-label={`${READY_PACK.title} 상세`}><ReadyPackPreview specs={readyPackSpecs()} limit={8} /></Link>
+      </section>
+      <h2 className="mt-12 text-center text-lg font-black">내 사진으로 만드는 12컷 완성팩</h2>
+      <p className="mt-1 text-center text-xs text-sub">바로구매하면 그 유형 1팩 완성권(1년 내 1회 사용, 미사용 시 환불 가능)이 계정에 기록됩니다.</p>
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
         {PRICE_TIERS.map((tier) => (
           <div key={tier.id} className={`card flex flex-col p-6 ${tier.highlight ? 'relative ring-4 ring-coral/30' : ''}`}>
-            {tier.highlight ? <span className="absolute -top-3 left-6 rounded-full border-2 border-ink bg-coral px-3 py-1 text-[11px] font-black text-white">먼저 미리보기</span> : null}
+            {tier.highlight ? <span className="absolute -top-3 left-6 rounded-full border-2 border-ink bg-coral px-3 py-1 text-[11px] font-black text-white">기본 상품</span> : null}
             <h2 className="text-sm font-black">{tier.name}</h2>
             <p className="mt-2 text-3xl font-black">{tier.priceLabel}<span className="text-xs font-bold text-sub"> {tier.unit}</span></p>
             <p className="mt-2 text-sm font-bold text-coralink">{tier.tagline}</p>
             <ul className="mt-4 flex-1 space-y-2 text-sm text-ink/80">{tier.points.map((point) => <li key={point}>· {point}</li>)}</ul>
-            <Link href={tier.href} className="btn-primary mt-6 block w-full text-center">무료 4컷 미리보기 시작</Link>
-            <p className="mt-2 text-center text-[10px] text-sub">이 버튼으로 결제가 발생하지 않습니다.</p>
+            <div className="mt-6"><BuyNowButton sku={tier.sku} returnTo="/pricing" autoStart={buy === tier.sku && checkoutReady} disabled={!checkoutReady} label={checkoutReady ? `${tier.priceLabel} 바로구매` : '결제 준비 중'} className="btn-primary w-full" /></div>
+            <p className="mt-2 text-center text-[10px] leading-relaxed text-sub">결제 후 1년 안에 같은 유형 미리보기 팩 1개에 적용 · 미사용 시 환불 가능</p>
+            <Link href={tier.href} className="btn-ghost mt-2 block w-full text-center !py-2 text-xs">무료 4컷 미리보기 먼저 보기</Link>
           </div>
         ))}
       </div>

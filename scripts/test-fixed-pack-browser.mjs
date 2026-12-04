@@ -70,7 +70,7 @@ await context.route('**/api/checkout/recover', async (route) => {
 const page = await context.newPage(); page.setDefaultTimeout(25000);
 async function shot(name, target = page, fullPage = true) { await target.evaluate(() => document.fonts.ready); await target.screenshot({ path: path.join(output, name), fullPage, type: 'jpeg', quality: 78, style: 'nextjs-portal { display: none !important; }' }); }
 try {
-  await page.goto(`${base}/pricing`); await page.getByRole('heading', { name: /4컷을 먼저 보고/ }).waitFor();
+  await page.goto(`${base}/pricing`); await page.getByRole('heading', { name: /지금 바로 구매/ }).waitFor();
   const pricingText = await page.locator('main').innerText();
   check('pricing shows exactly the three fixed prices without checkout/top-up buttons', ['5,900','6,900','7,900'].every((price) => pricingText.includes(price)) && !await page.getByRole('button', { name: /충전|결제하기/ }).count());
   await shot('01-pricing.jpg');
@@ -123,7 +123,7 @@ try {
   const twa = await browser.newContext({ userAgent: 'Local Test TWA/com.emotihak.app' }); await twa.addCookies([{ name: 'emotime_sid', value: userId, url: base }]);
   const denied = await twa.request.post(`${base}/api/checkout/prepare`, { data: { orderId, agreeDigital: true } });
   check('TWA direct preparation is rejected at the server', denied.status() === 409); await twa.close();
-  const publicPages = ['/', '/pricing', '/quotes', '/brief', '/support', '/terms', '/refund', '/privacy', '/guide', '/invite', '/waitlist', '/team', '/season'];
+  const publicPages = ['/', '/pricing', '/shop/original', '/quotes', '/brief', '/support', '/terms', '/refund', '/privacy', '/guide', '/invite', '/waitlist', '/team', '/season'];
   const publicStatuses = [];
   const guideUpdates = { '/': '01-home.jpg', '/quotes': '09-quote-studio.jpg', '/brief': '12-daily-brief.jpg', '/support': '17-support.jpg' };
   for (const pathname of publicPages) {

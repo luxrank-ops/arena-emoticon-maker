@@ -29,8 +29,12 @@ export async function POST(req: Request) {
     if (checkoutSuspended()) return checkoutSuspendedResponse();
     const { sku, packId } = schema.parse(await req.json());
     const item = SKUS[sku];
-    if (!item || !isPurchasableSku(sku)) return fail('SKU_NOT_FOUND', '신규 판매가 종료되었거나 존재하지 않는 상품입니다. 특정 12컷 완성팩만 구매할 수 있어요.', 400);
-    if (!packId) return fail('PACK_REQUIRED', '잠금 해제할 팩을 확인해 주세요.', 422);
+    if (!item || !isPurchasableSku(sku)) return fail('SKU_NOT_FOUND', '신규 판매가 종료되었거나 존재하지 않는 상품입니다.', 400);
+    // 팩 ID가 있으면 지정 팩 완성(기존 경로), 없으면 바로구매 — 유형별 1팩 완성권(unlock) 또는 기성 상품(ready).
+    const product: 'pack' | 'pass' | 'ready' = item.kind === 'ready' ? 'ready' : packId ? 'pack' : 'pass';
+    if (product === 'ready' && packId) return fail('INVALID_PRODUCT', '이 상품은 팩을 지정하지 않고 구매합니다.', 422);
+    // 바로구매 권리는 계정에 기록되어 기기를 바꿔도 이어서 써야 하므로 회원 로그인이 필요하다.
+    if (product !== 'pack' && !user.isAuthenticated) return fail('LOGIN_REQUIRED', '바로구매는 로그인 후 이용할 수 있어요.', 401);
     // TWA 환경 신호는 구매 증명이 아니다. 앱 내 웹 디지털 결제를 차단하고 마켓 검증·복구로 안내한다.
     if (uaIsTWA(req.headers.get('user-agent') ?? '')) {
       return fail('IAP_POLICY_RESTRICTED', '앱 안에서는 웹 디지털 결제를 제공하지 않습니다. 마켓 구매 확인·복구를 이용해 주세요.', 409);
@@ -53,6 +57,12 @@ export async function POST(req: Request) {
     };
 
     const result = await withPaymentDB((db) => {
+      if (product !== 'pack') {
+        const pending = db.orders.find((old) => old.userId === user.id && !old.packId && old.sku === sku && old.status === 'PENDING' && old.provider === order.provider && old.checkoutVersion === 2);
+        if (pending) return { order: pending };
+        db.orders.push(order);
+        return { order };
+      }
       const pack = db.packs.find((p) => p.id === packId && p.userId === user.id);
       if (!pack) return { code: 'PACK_NOT_FOUND', message: '팩을 찾을 수 없습니다.', status: 404 };
       if (!fixedPackSaleReady(pack)) return { code: 'INVALID_PACK_PRODUCT', message: '이 팩의 무료 미리보기 생성을 마친 뒤 지정 12컷 완성을 구매해 주세요.', status: 422 };

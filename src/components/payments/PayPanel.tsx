@@ -10,9 +10,9 @@ import { BUSINESS } from '@/lib/business';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, portoneMethodOptions, type PaymentMethod } from '@/lib/payment-methods';
 import { isTWA } from '@/lib/twa';
 
-export function PayPanel({ orderId, amount, title, provider, clientKey, available, kind, storeId = '', channelKey = '', methods = ['CARD'], boundMethod, buyerEmail = '', buyerName = '', packId, packTitle, recoveryAvailable = true }: {
+export function PayPanel({ orderId, amount, title, provider, clientKey, available, kind, product = 'pack', storeId = '', channelKey = '', methods = ['CARD'], boundMethod, buyerEmail = '', buyerName = '', packId, packTitle, recoveryAvailable = true }: {
   orderId: string; amount: number; title: string; credits: number; provider: string; clientKey: string; available: boolean;
-  kind: 'subscription' | 'credits' | 'goods' | 'unlock'; storeId?: string; channelKey?: string; methods?: PaymentMethod[]; boundMethod?: PaymentMethod; buyerEmail?: string; buyerName?: string; packId?: string; packTitle?: string; recoveryAvailable?: boolean;
+  kind: 'subscription' | 'credits' | 'goods' | 'unlock' | 'ready'; product?: 'pack' | 'pass' | 'ready'; storeId?: string; channelKey?: string; methods?: PaymentMethod[]; boundMethod?: PaymentMethod; buyerEmail?: string; buyerName?: string; packId?: string; packTitle?: string; recoveryAvailable?: boolean;
 }) {
   const router = useRouter();
   const [agree, setAgree] = useState(false);
@@ -97,14 +97,14 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
         const confirmed = await fetch('/api/checkout/recover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId }) });
         const data = await confirmed.json();
         if (!confirmed.ok) throw new Error(data?.error?.message || '결제 승인을 확인하지 못했어요. 결제 내역에서 승인 결과를 확인해 주세요.');
-        router.push(data.packId ? `/studio/pack/${data.packId}` : '/billing'); router.refresh();
+        router.push(data.packId ? `/studio/pack/${data.packId}` : data.kind === 'ready' ? '/shop/original#download' : '/billing'); router.refresh();
       } else if (provider === 'toss' && widgetsRef.current) {
         await widgetsRef.current.requestPayment({ orderId, orderName: title, successUrl: `${window.location.origin}/checkout/success`, failUrl: `${window.location.origin}/checkout/fail` });
       } else if (provider === 'mock') {
         const res = await fetch('/api/checkout/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, amount, paymentKey: `mock_${orderId}` }) });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error?.message || '테스트 결제에 실패했어요.');
-        router.push(data.packId ? `/studio/pack/${data.packId}` : '/billing'); router.refresh();
+        router.push(data.packId ? `/studio/pack/${data.packId}` : data.kind === 'ready' ? '/shop/original#download' : '/billing'); router.refresh();
       } else throw new Error('결제 연동이 준비되지 않았습니다.');
     } catch (e) { setError((e as Error).message || '결제를 시작하지 못했어요.'); setBusy(false); }
   }
@@ -114,7 +114,13 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
       <div><p className="text-sm font-black">{title}</p><p className="mt-0.5 break-all text-xs text-sub">주문번호 {orderId}</p></div>
       <p className="shrink-0 text-xl font-black">{won(amount)}원</p>
     </div>
-    {kind === 'unlock' ? <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-sub">
+    {product === 'ready' ? <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-sub">
+      <strong className="text-ink">미리 만든 오리지널 캐릭터 이모티콘 12컷</strong>을 결제 승인 즉시 투명 PNG 12개·ZIP으로 내려받는 기성 디지털 상품입니다. 사진 업로드·AI 생성이 없고, 크레딧·잔액을 지급하지 않으며 자동 갱신되지 않습니다.
+    </div> : null}
+    {kind === 'unlock' && product === 'pass' ? <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-sub">
+      <strong className="text-ink">이 유형 12컷 팩 1개를 완성하는 1회용 완성권</strong>입니다. 결제 승인 후 계정에 기록되고, 결제일로부터 1년 안에 같은 유형의 무료 미리보기 팩 1개에 적용하면 나머지 8컷 생성·고화질 완성·워터마크 제거·투명 PNG/ZIP 저장이 열립니다. 금액 잔액·포인트가 아니며 다른 유형·다른 팩·현금으로 바꾸거나 양도할 수 없습니다. 적용 전(미사용)이면 청약철회·환불할 수 있습니다.
+    </div> : null}
+    {kind === 'unlock' && product === 'pack' ? <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs leading-relaxed text-sub">
       {packId ? <Link href={`/studio/pack/${packId}`} className="mb-2 block font-black text-primary-dark underline">대상 팩: {packTitle || packId} · 12컷</Link> : null}
       <strong className="text-ink">이 주문에 지정된 12컷 팩 1개</strong>를 완성합니다. 무료로 확인한 4컷의 고화질 완성과 나머지 8컷 생성·워터마크 제거·투명 PNG/ZIP 저장이 포함됩니다(기존 12컷 미리보기 팩은 그 12컷의 고화질 완성). 다른 팩에 쓸 잔액·포인트·크레딧을 지급하지 않으며 자동 갱신되지 않습니다.
     </div> : null}
@@ -146,12 +152,12 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
     {twaCreditBlocked ? <div className="mt-4 rounded-xl border border-line bg-cream p-4"><p className="text-sm font-black">앱 안에서는 웹 디지털 결제를 제공하지 않습니다</p><p className="mt-1 text-xs leading-relaxed text-sub">마켓 구매 확인·복구를 이용해 주세요. 구매 자격은 서버 검증 후 반영됩니다.</p><Link href="/billing" className="btn-primary mt-3 block w-full !py-4">구매 내역 확인</Link></div> : <>
       <label className="mt-5 flex items-start gap-3 rounded-xl border border-line bg-cream p-4 text-xs leading-relaxed text-sub">
         <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-coral" checked={agree} disabled={!available || busy} onChange={(e) => setAgree(e.target.checked)} />
-        <span><strong>[필수]</strong> 상품·금액을 확인했고, 결제 승인 후 지정한 팩의 고화질 완성과 디지털 콘텐츠 제공을 바로 시작하는 데 동의합니다. 다운로드 가능 기간은 {DOWNLOAD_PERIOD_LABEL}이며 기간 내에는 내 팩에서 횟수 제한 없이 다시 저장할 수 있습니다. 제공이 시작된 부분의 청약철회는 법령상 제한될 수 있으나, 분리 가능한 미제공 부분·하자 등 법령상 권리는 별도입니다. <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">이용약관</Link> 및 <Link href="/refund" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">환불·청약철회 안내</Link>를 확인했습니다.</span>
+        <span><strong>[필수]</strong> 상품·금액을 확인했고, {product === 'ready' ? '결제 승인 후 12컷 파일 다운로드(디지털 콘텐츠 제공)를 바로 시작하는 데 동의합니다.' : product === 'pass' ? '결제 승인 후 완성권이 계정에 기록되고, 미리보기 팩에 적용하는 시점에 그 팩의 고화질 완성과 디지털 콘텐츠 제공이 시작된다는 점을 확인합니다. 미사용 완성권은 청약철회·환불할 수 있습니다.' : '결제 승인 후 지정한 팩의 고화질 완성과 디지털 콘텐츠 제공을 바로 시작하는 데 동의합니다.'} 다운로드 가능 기간은 {DOWNLOAD_PERIOD_LABEL}이며 기간 내에는 내 팩에서 횟수 제한 없이 다시 저장할 수 있습니다. 제공이 시작된 부분의 청약철회는 법령상 제한될 수 있으나, 분리 가능한 미제공 부분·하자 등 법령상 권리는 별도입니다. <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">이용약관</Link> 및 <Link href="/refund" target="_blank" rel="noopener noreferrer" className="font-bold text-coralink underline">환불·청약철회 안내</Link>를 확인했습니다.</span>
       </label>
       {error ? <p role="alert" className="mt-3 rounded-lg border-2 border-coral/50 bg-coral/10 p-3 text-xs font-bold text-coralink">{error} <Link href="/billing" className="underline">승인 결과 확인 →</Link></p> : null}
       <p className="mt-3 rounded-xl border border-line bg-white/70 p-3 text-[11px] leading-relaxed text-sub">판매·제공자는 {BUSINESS.name}(이모티학)이고, KG이니시스는 판매자가 아닌 결제대행사(PG)입니다. 카드 명세서 등 결제 청구는 KG이니시스 명의로 표시될 수 있습니다.</p>
       <button type="button" className="btn-primary mt-4 w-full !py-4" disabled={!available || !agree || busy || (provider === 'toss' && !ready)} onClick={() => void pay()}>{busy ? '결제 처리 중…' : `${won(amount)}원 1회 결제하기`}</button>
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-sub">결제 승인 후 해당 팩만 완성합니다. 사진이 이 탭에 없으면 같은 원본 사진을 다시 올려 주세요. 카드 정보는 앱에 저장하지 않습니다.</p>
+      <p className="mt-3 text-center text-[11px] leading-relaxed text-sub">{product === 'ready' ? '결제 승인 후 바로 다운로드 화면으로 이동합니다.' : product === 'pass' ? '결제 승인 후 구매 내역에서 완성권 상태와 사용 기한을 확인할 수 있습니다.' : '결제 승인 후 해당 팩만 완성합니다. 사진이 이 탭에 없으면 같은 원본 사진을 다시 올려 주세요.'} 카드 정보는 앱에 저장하지 않습니다.</p>
     </>}
   </div>;
 }
