@@ -31,13 +31,20 @@ export async function POST(req: Request) {
       if (!order || order.provider !== paymentProvider()) return 'not_found';
       if (order.status !== 'PENDING') return 'unavailable';
       if (!isOrderPayable(order)) return 'retired';
-      const pack = db.packs.find((item) => item.id === order.packId && item.userId === user.id);
-      if (!pack || pack.unlockedAt || !fixedPackSaleReady(pack) || unlockSkuForPack(pack.format, pack.subjectKind) !== order.sku) return 'unavailable';
+      let product: 'pack' | 'pass' | 'ready' = 'pack';
+      if (order.packId) {
+        const pack = db.packs.find((item) => item.id === order.packId && item.userId === user.id);
+        if (!pack || pack.unlockedAt || !fixedPackSaleReady(pack) || unlockSkuForPack(pack.format, pack.subjectKind) !== order.sku) return 'unavailable';
+      } else {
+        // 바로구매(유형별 완성권·기성 상품)는 계정에 기록되는 권리라 로그인 회원만 결제한다.
+        if (!user.isAuthenticated) return 'login';
+        product = order.kind === 'ready' ? 'ready' : 'pass';
+      }
       if (order.paymentKey && (order.provider !== 'portone' || order.checkoutVersion !== 2)) return 'unavailable';
       if (order.paymentMethod && order.paymentMethod !== paymentMethod) return 'method_locked';
       order.consentAt ??= new Date().toISOString();
       order.consentVersion = DIGITAL_CONSENT_VERSION;
-      order.consentSnapshot = { sku: order.sku, packId: pack.id, cuts: 12, amount: order.amount, termsVersion: 'v1.2', refundVersion: 'v1.2' };
+      order.consentSnapshot = { sku: order.sku, ...(order.packId ? { packId: order.packId } : {}), product, cuts: 12, amount: order.amount, termsVersion: 'v1.5', refundVersion: 'v1.5' };
       order.paymentMethod = paymentMethod;
       // 모바일 복귀 전 탭이 닫혀도 이 서버 발급 식별자로 조회·복구한다. 35 ASCII자(이니시스 40자 제한 이내).
       if (order.provider === 'portone') {
@@ -48,6 +55,7 @@ export async function POST(req: Request) {
 
     });
     if (result === 'not_found') return fail('ORDER_NOT_FOUND', '주문을 찾을 수 없습니다', 404);
+    if (result === 'login') return fail('LOGIN_REQUIRED', '바로구매는 로그인 후 이용할 수 있어요.', 401);
     if (result === 'retired') return fail('PRODUCT_RETIRED', '이 상품의 신규 결제는 종료되었습니다. 이미 승인된 주문은 결제 내역에서 확인하거나 고객센터에 문의해 주세요.', 409);
     if (result === 'method_locked') return fail('PAYMENT_METHOD_LOCKED', '이미 시작된 주문은 같은 결제수단으로 확인해 주세요. 다른 수단으로 변경하려면 고객센터에 문의해 주세요.', 409);
     if (typeof result === 'string') return fail('ORDER_UNAVAILABLE', '이미 처리 중인 주문입니다. 결제 내역을 확인해 주세요.', 409);

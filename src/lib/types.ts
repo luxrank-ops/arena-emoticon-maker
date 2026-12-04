@@ -336,8 +336,9 @@ export interface QuotePurchase {
 export interface Order {
   id: string;
   userId: string;
-  /** unlock = 지정 팩 완성, subscription/credits/goods = 기존 주문 이행·복구 전용 */
-  kind: 'subscription' | 'credits' | 'goods' | 'unlock';
+  /** unlock = 지정 팩 완성(packId 있음) 또는 유형별 1팩 완성권(packId 없음), ready = 기성 상품 즉시 다운로드,
+   *  subscription/credits/goods = 기존 주문 이행·복구 전용 */
+  kind: 'subscription' | 'credits' | 'goods' | 'unlock' | 'ready';
   sku: string;
   title: string;
   amount: number;
@@ -354,11 +355,20 @@ export interface Order {
   paymentMethod?: 'CARD' | 'NAVERPAY' | 'TOSSPAY';
   consentVersion?: string;
   /** 결제 당시 특정 상품·제공량·약관의 스냅샷(구매자 연락처는 포함하지 않음) */
-  consentSnapshot?: { sku: string; packId: string; cuts: number; amount: number; termsVersion: string; refundVersion: string };
+  consentSnapshot?: { sku: string; packId?: string; product?: 'pack' | 'pass' | 'ready'; cuts: number; amount: number; termsVersion: string; refundVersion: string };
   /** 회원 정보와 생성물은 삭제하고 법정 결제 기록만 남긴 시각 */
   accountDeletedAt?: string;
   /** 잠금 해제 주문이 가리키는 팩 */
   packId?: string;
+  /** 유형별 완성권(packId 없는 unlock 주문): 사용 기한(결제일 + 1년) */
+  passExpiresAt?: string;
+  /** 유형별 완성권을 적용한 팩과 시각 — 적용 후에는 다시 쓸 수 없다 */
+  passPackId?: string;
+  passUsedAt?: string;
+  /** 기성 상품(ready): 다운로드 보장 기한(결제일 + 1년) */
+  downloadExpiresAt?: string;
+  /** 기성 상품: 첫 다운로드 시각(청약철회 시 제공 개시 여부 확인용) */
+  firstDownloadAt?: string;
 }
 
 /** 친구 초대 추적 — 신규 보상 0, 기존 기록의 보상 약속만 1회 이행 */
@@ -508,6 +518,9 @@ export interface UsageEvent {
     | 'export'
     | 'order_paid'
     | 'pack_unlocked'
+    | 'pack_pass_paid'
+    | 'pack_pass_applied'
+    | 'ready_product_paid'
     | 'referral_rewarded'
     | 'quote_pack_purchased'
     | 'content_reported'

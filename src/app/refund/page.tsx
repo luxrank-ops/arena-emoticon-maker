@@ -13,13 +13,15 @@ export default function RefundPage() {
   return (
     <div className="wrap max-w-3xl py-12">
       <h1 className="h2">환불 · 청약철회 정책</h1>
-      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 12월 1일 · 버전 v1.4</p>
-      <p className="mt-3 text-xs leading-relaxed text-sub">기존 구매는 당시 조건과 관련 법령을 유지합니다. <Link href="/policies/refund-v1.3.txt" className="text-coralink underline">이전 환불 정책 v1.3</Link> · <Link href="/policies/refund-v1.2.txt" className="text-coralink underline">v1.2</Link> · <Link href="/policies/refund-v1.1.txt" className="text-coralink underline">v1.1</Link></p>
+      <p className="mt-2 text-xs text-sub">신규 상품 적용일: 2026년 12월 4일 · 버전 v1.5 (완성권·오리지널 팩 추가)</p>
+      <p className="mt-3 text-xs leading-relaxed text-sub">기존 구매는 당시 조건과 관련 법령을 유지합니다. <Link href="/policies/refund-v1.4.txt" className="text-coralink underline">이전 환불 정책 v1.4</Link> · <Link href="/policies/refund-v1.3.txt" className="text-coralink underline">v1.3</Link> · <Link href="/policies/refund-v1.2.txt" className="text-coralink underline">v1.2</Link> · <Link href="/policies/refund-v1.1.txt" className="text-coralink underline">v1.1</Link></p>
       <div className="mt-8 space-y-8 text-sm leading-relaxed text-sub">
         <section>
           <h2 className="text-base font-black text-ink">상품의 제공(배송) 기간</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5">
             <li><strong className="text-ink">신규 디지털 상품(지정한 12컷 완성팩):</strong> 결제 승인 후 해당 팩의 권한이 열립니다. 내 팩에서 같은 원본 사진을 사용해 12컷을 고화질로 완성한 후 워터마크 없는 투명 PNG·ZIP으로 저장합니다. 사진이 이 탭에 없으면 다시 올려야 할 수 있고, AI·네트워크 상태에 따라 시간이 소요됩니다. 별도 배송이나 다른 상품용 잔액 지급은 없습니다. 완성이 확인되지 않으면 추가 결제 없이 주문번호와 함께 고객센터로 알려 주세요.</li>
+            <li><strong className="text-ink">유형별 12컷 완성권(요금제 화면 바로구매):</strong> 결제 승인 즉시 회원 계정(구매 내역)에 완성권 1개가 기록됩니다. 결제일로부터 1년 안에 같은 유형의 무료 미리보기 팩 1개에 적용하면 그때부터 위 완성팩과 같은 방법으로 제공됩니다. 금액 잔액·포인트가 아니며 다른 유형·다른 팩으로 전용되지 않습니다.</li>
+            <li><strong className="text-ink">이모티학 오리지널 12컷 이모티콘 팩:</strong> 결제 승인 즉시 상품 화면과 구매 내역에서 투명 PNG 12개·ZIP을 내려받을 수 있습니다. 사진 업로드·AI 생성 과정이 없습니다.</li>
             <li><strong className="text-ink">실물 굿즈(기존 주문 한정·신규 판매 준비 중):</strong> 기존에 접수된 주문 제작 상품은 결제 후 제작 착수까지 영업일 2~3일, 제작·배송에 영업일 5~7일이 걸립니다. 배송 지연이 예상되면 주문에 안내된 연락처로 먼저 알려 드립니다.</li>
             <li><strong className="text-ink">다운로드 가능 기간(디지털 상품):</strong> {DOWNLOAD_PERIOD_NOTICE} 받은 PNG·ZIP은 기기에 보관해 주세요. 기간이 지났더라도 생성 실패·하자·계약과 다른 제공 등 법령상 이유로 생긴 청약철회·재지급 권리는 기간과 별도로 적용됩니다.</li>
             <li><strong className="text-ink">교환:</strong> 디지털 상품은 사본이 제공되는 성질상 단순 교환이 적용되지 않으며, 대신 생성 실패·미지급 시 재지급 또는 환불로 처리합니다. 실물 굿즈는 하자·오배송 시 수령 후 7일 이내 교환을 요청할 수 있습니다.</li>
@@ -45,7 +47,7 @@ export default function RefundPage() {
         <section>
           <h2 className="text-base font-black text-ink">먼저 확인해 주세요</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5">
-            <li>신규 완성팩은 충전·구독 상품이 아니며, 자동 갱신되지 않습니다. 결제 전 상품·금액, 즉시 디지털 제공과 청약철회 안내를 별도 미선택 동의로 확인합니다.</li>
+            <li>신규 완성팩·완성권·오리지널 팩은 충전·구독 상품이 아니며, 자동 갱신되지 않습니다. 결제 전 상품·금액, 즉시 디지털 제공과 청약철회 안내를 별도 미선택 동의로 확인합니다.</li>
             <li>기존에 구매한 유료 크레딧을 사용하지 않았다면 위 기산점에 따른 기간 안에 전액 청약철회를 신청할 수 있습니다. 일부를 사용했더라도 가분적인 미사용 부분은 청약철회 대상이 될 수 있습니다.</li>
             <li>기존 잔액으로 팩을 만들 때는 선택한 컷 수만큼 차감됩니다. 신규 완성팩은 별도 크레딧을 차감하지 않습니다. 아직 이미지가 생성되지 않았거나 생성에 실패한 컷은 이용 내역을 확인해 처리합니다.</li>
             <li>환불은 현재 앱에서 자동 신청·처리되지 않습니다. 고객센터로 접수하면 주문과 이용 내역을 확인해 처리하는 방식이며, 접수·처리 결과는 이메일로 안내합니다.</li>
@@ -59,6 +61,21 @@ export default function RefundPage() {
             <li><strong className="text-ink">부분 미제공·하자:</strong> 12컷 중 분리 가능한 미제공 부분, 생성 실패, 표시·계약 내용과 다른 제공과 그 밖의 법령상 권리는 별도 확인합니다. 미완성 컷의 최초 고화질 완성은 추가 결제 없이 재시도하며 컷당 최대 3회 시도 후에도 실패하면 고객센터에서 재이행 또는 미제공분·전부 환불 가능 여부를 확인합니다.</li>
             <li><strong className="text-ink">부분 환불 기준:</strong> 12컷이라는 이유만으로 1/12로 일률 산정하지 않습니다. 실제로 생성·제공된 컷 수와 범위, 팩 전체에서 차지하는 비중, 계약이 이행되지 않은 정도를 확인해 개별 안내합니다. 제공된 컷이 이미 메신저로 사용되어 원상회복이 어려운 경우에도 미제공분·하자에 대한 법령상 권리는 제한되지 않습니다.</li>
             <li>다른 팩으로의 전용이나 잔액 교환은 제공하지 않습니다. 환불을 위한 팩·권한의 종료 범위는 처리 전에 안내하며 다른 주문으로 취득한 권리는 회수하지 않습니다.</li>
+          </ul>
+        </section>
+        <section>
+          <h2 className="text-base font-black text-ink">1-1. 유형별 12컷 완성권</h2>
+          <ul className="mt-3 list-disc space-y-2 pl-5">
+            <li><strong className="text-ink">미사용(어느 팩에도 적용하지 않음):</strong> 디지털 콘텐츠 제공이 시작되지 않은 상태이므로 위 기산점에 따른 7일 이내에 청약철회를 신청할 수 있고, 원결제 취소로 전액 환급합니다. 7일이 지났더라도 미사용 완성권의 환불 요청은 주문번호로 고객센터에 접수하면 관련 법령과 결제 내역을 확인해 안내합니다.</li>
+            <li><strong className="text-ink">적용 후:</strong> 완성권을 미리보기 팩에 적용하면 그 팩에 대해 위 &lsquo;1. 지정한 12컷 완성팩&rsquo; 기준(제공 개시 후 제한, 미제공·하자 권리 별도)이 그대로 적용됩니다.</li>
+            <li><strong className="text-ink">사용 기한:</strong> 결제일로부터 1년이 지나도록 적용하지 않은 완성권은 사용할 수 없습니다. 기한 경과 전 회원에게 불리한 일방 변경은 하지 않으며, 다른 유형·현금으로의 교환이나 양도는 제공하지 않습니다.</li>
+          </ul>
+        </section>
+        <section>
+          <h2 className="text-base font-black text-ink">1-2. 이모티학 오리지널 12컷 이모티콘 팩</h2>
+          <ul className="mt-3 list-disc space-y-2 pl-5">
+            <li><strong className="text-ink">다운로드 전:</strong> 위 기산점에 따른 7일 이내에 청약철회를 신청할 수 있습니다. 회사는 주문별 첫 다운로드 시각을 기록해 제공 개시 여부를 확인합니다.</li>
+            <li><strong className="text-ink">다운로드 후:</strong> 결제 전 별도 동의에 따라 다운로드가 시작된 디지털 콘텐츠는 청약철회가 제한될 수 있습니다. 파일 손상·표시와 다른 제공 등 법령상 권리는 별도이며 재지급 또는 환불로 처리합니다.</li>
           </ul>
         </section>
         <section>

@@ -9,6 +9,7 @@ import { formatKstDate, formatKstDateTime } from '@/lib/time';
 import { packDisplayTitle } from '@/lib/pack-title';
 import { PaymentOrderAction } from '@/components/payments/PaymentOrderAction';
 import { paymentConfirmationAvailable } from '@/lib/payments';
+import { isPackPassOrder, passState, READY_PACK, readyDownloadActive } from '@/lib/direct-purchase';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,7 @@ export default async function BillingPage() {
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="h2">구매 내역 · 이용 권리</h1>
-          <p className="mt-1 text-sm text-sub">신규 웹 상품은 지정한 12컷 팩의 1회 완성입니다. 기존 잔액·구매 권리는 보존하며, 신규 크레딧 충전·Pro 판매·자동 갱신은 제공하지 않습니다.</p>
+          <p className="mt-1 text-sm text-sub">신규 웹 상품은 지정한 12컷 팩의 1회 완성, 유형별 1팩 완성권, 오리지널 12컷 기성 팩입니다. 기존 잔액·구매 권리는 보존하며, 신규 크레딧 충전·Pro 판매·자동 갱신은 제공하지 않습니다.</p>
         </div>
         <Link href="/pricing" className="btn-primary !px-4 !py-2 text-xs">12컷 완성팩 안내</Link>
       </div>
@@ -104,6 +105,15 @@ export default async function BillingPage() {
                     </p>
                     <p className="break-all text-[10px] text-sub">주문번호 {o.id}</p>
                     {o.status === 'PAID' && o.packId ? <Link href={`/studio/pack/${o.packId}`} className="mt-1 inline-block text-xs font-bold text-coralink underline">구매한 팩 열기 →</Link> : null}
+                    {isPackPassOrder(o) && o.status === 'PAID' ? (() => {
+                      const state = passState(o);
+                      if (state === 'used') return <Link href={`/studio/pack/${o.passPackId}`} className="mt-1 inline-block text-xs font-bold text-coralink underline">완성권 사용됨 · 적용한 팩 열기 →</Link>;
+                      if (state === 'expired') return <p className="mt-1 text-[11px] font-bold text-sub">완성권 사용 기한 만료 · 문의는 고객센터</p>;
+                      return <p className="mt-1 text-[11px] font-bold text-ink">12컷 팩 1개 완성권 · 미사용 · {o.passExpiresAt ? formatKstDate(o.passExpiresAt) : ''}까지 · <Link href="/studio/upload" className="text-coralink underline">미리보기 만들고 적용하기 →</Link><span className="block font-normal text-sub">미사용 완성권은 청약철회·환불할 수 있어요(주문번호로 고객센터 접수).</span></p>;
+                    })() : null}
+                    {o.kind === 'ready' && o.status === 'PAID' ? (readyDownloadActive(o)
+                      ? <Link href={`${READY_PACK.href}#download`} className="mt-1 inline-block text-xs font-bold text-coralink underline">PNG·ZIP 다운로드{o.downloadExpiresAt ? ` (${formatKstDate(o.downloadExpiresAt)}까지)` : ''} →</Link>
+                      : <p className="mt-1 text-[11px] text-sub">다운로드 보장 기간 종료 · 고객센터로 문의해 주세요</p>) : null}
                     {o.status === 'PENDING' ? <PaymentOrderAction orderId={o.id} hasPaymentKey={Boolean(o.paymentKey)} payable={isOrderPayable(o)} recoveryAvailable={paymentConfirmationAvailable()} /> : null}
                   </div>
                   <span className="text-sm font-black">{won(o.amount)}원</span>

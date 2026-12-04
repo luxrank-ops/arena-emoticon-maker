@@ -29,6 +29,7 @@ const originalFetch = global.fetch;
 const cookies = new Map();
 const mocks = new Map();
 let currentUserId = 'buyer';
+let authenticated = true;
 let store;
 let aiCalls = 0;
 let aiFailure = false;
@@ -38,7 +39,7 @@ class RenderError extends Error { constructor(code, message) { super(message); t
 mocks.set('@/lib/observability', { captureError: async () => {} });
 mocks.set('@/lib/analytics-server', { captureServer: async () => {} });
 mocks.set('@/lib/session', {
-  getCurrentUser: async () => ({ ...await store.withDB((db) => db.users.find((u) => u.id === currentUserId)), isAuthenticated: true, playVerified: false }),
+  getCurrentUser: async () => ({ ...await store.withDB((db) => db.users.find((u) => u.id === currentUserId)), isAuthenticated: authenticated, playVerified: false }),
   sessionIdFromCookies: async () => currentUserId,
   ADMIN_USER_ID: 'account_admin', AUTH_COOKIE: 'emotime_auth',
 });
@@ -139,12 +140,15 @@ async function call(name, body, headers = {}) {
   }
 
   console.log('\nFixed-pack commerce: actual route handlers with isolated payment/AI responses');
-  check('only three zero-credit fixed SKUs can be sold', pricing.visibleSkus().length === 3 && pricing.visibleSkus().every((sku) => sku.kind === 'unlock' && sku.credits === 0 && sku.plan === null));
+  check('only three zero-credit pack SKUs plus one ready product can be sold', pricing.visibleSkus('unlock').length === 3 && pricing.visibleSkus().length === 4 && pricing.visibleSkus().every((sku) => ['unlock', 'ready'].includes(sku.kind) && sku.credits === 0 && sku.plan === null));
   check('free signup/monthly grant amount is zero', pricing.PLANS.FREE.credits === 0);
   for (const sku of ['credits-20', 'credits-60', 'credits-theme-9900', 'credits-theme-14900', 'credits-theme-22000', 'plan-creator-monthly', 'plan-plus-monthly', '__proto__']) {
     check(`direct new sale rejected: ${sku}`, (await call('checkout', { sku })).status === 400);
   }
-  check('missing pack rejected', (await call('checkout', { sku: 'pack-unlock-single' })).status === 422);
+  // 팩 ID 없는 지정 팩 SKU는 이제 '유형별 1팩 완성권' 바로구매다(아래 direct-purchase 절에서 상세 검증).
+  authenticated = false;
+  check('direct purchase without a pack requires login', (await call('checkout', { sku: 'pack-unlock-single' })).data.error?.code === 'LOGIN_REQUIRED' && (await call('checkout', { sku: 'ready-pack-original' })).status === 401);
+  authenticated = true;
   for (const [name, overrides] of [['24 cuts', { size: 24 }], ['not a preview', { preview: undefined }], ['wrong owner', { userId: 'other' }], ['unlocked', { unlockedAt: now }]]) {
     const p = await pack(overrides); check(`sale rejects ${name}`, (await call('checkout', { sku: 'pack-unlock-single', packId: p.id })).status !== 200);
   }
@@ -373,6 +377,83 @@ async function call(name, body, headers = {}) {
   await store.withDB((db) => { db.users.push({ id: 'existing-free', name: 'old', credits: 31, plan: 'FREE', role: 'user', createdAt: now, lastGrantAt: '2025-01-01T00:00:00Z' }); });
   cookies.set('emotime_sid', 'existing-free');
   check('existing free balance is preserved without a new monthly grant', (await realSession.getCurrentUser()).credits === 31);
+
+  // ── 바로구매: 기성 상품(ready-pack-original)과 유형별 1팩 완성권(packId 없는 pack-unlock-*) ──
+  console.log('\nDirect purchase: ready product and per-type pack pass');
+  const direct = loadTs(path.join(root, 'src/lib/direct-purchase.ts'));
+  const trial = loadTs(path.join(root, 'src/lib/free-trial.ts'));
+  check('ready pack ships exactly 12 deterministic specs', direct.readyPackSpecs().length === 12 && JSON.stringify(direct.readyPackSpecs()) === JSON.stringify(direct.readyPackSpecs()));
+  check('ready product cannot be bound to a pack', (await call('checkout', { sku: 'ready-pack-original', packId: o.packId })).status === 422);
+  const readyResp = await call('checkout', { sku: 'ready-pack-original', amount: 1, credits: 999, plan: 'STUDIO' });
+  const ready = { ...readyResp.data.order, method: 'CARD' };
+  check('ready order uses server price 3,900 with no credits/plan/pack', readyResp.status === 200 && ready.amount === 3900 && ready.kind === 'ready' && ready.credits === 0 && ready.plan === null && !ready.packId && ready.checkoutVersion === 2);
+  check('duplicate ready order reuses the pending order', (await call('checkout', { sku: 'ready-pack-original' })).data.order.id === ready.id);
+  authenticated = false;
+  check('ready order cannot be prepared while signed out', (await call('checkout/prepare', { orderId: ready.id, agreeDigital: true })).data.error?.code === 'LOGIN_REQUIRED');
+  authenticated = true;
+  await prepare(ready);
+  const readyConsent = await store.withDB((db) => db.orders.find((row) => row.id === ready.id).consentSnapshot);
+  check('ready consent snapshot records product, 12 cuts and price', readyConsent.product === 'ready' && readyConsent.cuts === 12 && readyConsent.amount === 3900 && !readyConsent.packId);
+  check('unapproved ready payment does not open downloads', (await call('checkout/recover', { orderId: ready.id })).status === 503 && !await store.withDB((db) => direct.findActiveReadyOrder(db.orders, 'buyer')));
+  approved(ready, { amount: { total: 1 } });
+  check('ready amount mismatch from provider is rejected', (await confirm(ready)).status === 409);
+  approved(ready);
+  const creditsBeforeReady = await store.withDB((db) => db.credits.length);
+  const readyPaid = await Promise.all([confirm(ready), confirm(ready)]);
+  check('ready approval is idempotent and returns kind=ready', readyPaid.every((r) => r.status === 200 && r.data.kind === 'ready') && readyPaid.filter((r) => r.data.alreadyPaid).length === 1);
+  const readyRow = await store.withDB((db) => db.orders.find((row) => row.id === ready.id));
+  check('ready approval opens a one-year download without credits', readyRow.status === 'PAID' && Math.round((Date.parse(readyRow.downloadExpiresAt) - Date.parse(readyRow.paidAt)) / 86400000) === 365 && await store.withDB((db) => db.credits.length === creditsBeforeReady) && !!await store.withDB((db) => direct.findActiveReadyOrder(db.orders, 'buyer')));
+  check('download right expires after the guaranteed period', !direct.readyDownloadActive(readyRow, Date.parse(readyRow.downloadExpiresAt) + 1));
+  check('first download time is recorded once for withdrawal checks', (await call('shop/download-log', { orderId: ready.id })).status === 200 && await (async () => { const first = await store.withDB((db) => db.orders.find((row) => row.id === ready.id).firstDownloadAt); await new Promise((r) => setTimeout(r, 5)); await call('shop/download-log', { orderId: ready.id }); return !!first && first === await store.withDB((db) => db.orders.find((row) => row.id === ready.id).firstDownloadAt); })());
+  currentUserId = 'other';
+  check('another account cannot log or reach the buyer download', (await call('shop/download-log', { orderId: ready.id })).status === 404);
+  check('another account does not get the ready download', !await store.withDB((db) => direct.findActiveReadyOrder(db.orders, 'other')));
+  currentUserId = 'buyer';
+
+  const applyRoute = loadTs(path.join(root, 'src/app/api/packs/[id]/apply-pass/route.ts'));
+  const applyPass = async (packId) => { const r = await applyRoute.POST(new Request(`http://unit.local/api/packs/${packId}/apply-pass`, { method: 'POST', headers: { host: 'unit.local', 'content-type': 'application/json' }, body: '{}' }), { params: Promise.resolve({ id: packId }) }); return { status: r.status, data: await r.json() }; };
+  const target = await pack();
+  check('no pass means apply is refused and pack stays locked', (await applyPass(target.id)).data.error?.code === 'PASS_NOT_FOUND' && !await store.withDB((db) => db.packs.find((p) => p.id === target.id).unlockedAt));
+  const passResp = await call('checkout', { sku: 'pack-unlock-pet', amount: 1 });
+  const petPass = { ...passResp.data.order, method: 'CARD' };
+  check('pet pass order: server price, no pack, no credits', passResp.status === 200 && petPass.amount === 6900 && petPass.kind === 'unlock' && !petPass.packId && petPass.credits === 0);
+  await prepare(petPass); approved(petPass);
+  const passPaid = await confirm(petPass);
+  const petRow = await store.withDB((db) => db.orders.find((row) => row.id === petPass.id));
+  check('pass approval records a one-year single-use right, not a balance', passPaid.status === 200 && passPaid.data.kind === 'unlock' && !passPaid.data.packId && direct.passState(petRow) === 'unused' && Math.round((Date.parse(petRow.passExpiresAt) - Date.parse(petRow.paidAt)) / 86400000) === 365 && passPaid.data.credits === (await store.withDB((db) => db.users.find((u) => u.id === 'buyer').credits)));
+  check('a pet pass cannot complete a person pack', (await applyPass(target.id)).data.error?.code === 'PASS_NOT_FOUND');
+  const subject = { userId: 'buyer', ipHash: 'unit-ip' };
+  process.env.TRIAL_FREE_ENABLED = '1';
+  // 무료 미리보기를 이미 1회 쓴 계정: 기본 한도 1 + 완성권 1 = 1팩 더 만들 수 있고, 만든 뒤에는 다시 막힌다.
+  await store.withDB((db) => { db.trialUsage = (db.trialUsage ?? []).filter((row) => row.bucket !== 'pack:life:buyer'); db.trialUsage.push({ id: 'trial-life-buyer', bucket: 'pack:life:buyer', count: 1, updatedAt: now }); });
+  check('each paid pass adds exactly one lifetime preview pack', direct.paidPassCount(await store.withDB((db) => db.orders), 'buyer') === 1 && (await trial.trialStatusFor(subject)).previewPacksLeft === 1);
+  await trial.consumeTrialPreviewPack(subject);
+  await assert.rejects(() => trial.consumeTrialPreviewPack(subject), (error) => error.scope === 'pack' || /pack/i.test(String(error.scope ?? error.message)));
+  check('the pass-funded preview cannot be repeated', (await trial.trialStatusFor(subject)).previewPacksLeft === 0);
+  const petTarget = await pack({ subjectKind: 'pet' });
+  const pendingOther = await order(await pack({ subjectKind: 'pet' }));
+  await prepare(pendingOther);
+  check('pack with a started payment is protected from double charge', (await applyPass(pendingOther.packId)).data.error?.code === 'PAYMENT_IN_PROGRESS');
+  const notReady = await pack({ subjectKind: 'pet' }); await store.withDB((db) => { delete db.packs.find((p) => p.id === notReady.id).frames[0].imageId; });
+  check('pass cannot be applied before the preview is ready', (await applyPass(notReady.id)).status === 422);
+  currentUserId = 'other';
+  check('another account cannot use the buyer pass', (await applyPass(petTarget.id)).status === 404);
+  currentUserId = 'buyer';
+  const applied = await Promise.all([applyPass(petTarget.id), applyPass(petTarget.id)]);
+  const afterApply = await store.withDB((db) => ({ pack: db.packs.find((p) => p.id === petTarget.id), pass: db.orders.find((row) => row.id === petPass.id) }));
+  check('pass unlocks exactly one matching pack once', applied.filter((r) => r.status === 200).length === 1 && afterApply.pack.unlockedAt && afterApply.pack.unlockSku === 'pack-unlock-pet' && afterApply.pass.passPackId === petTarget.id && direct.passState(afterApply.pass) === 'used');
+  const secondPet = await pack({ subjectKind: 'pet' });
+  check('a used pass cannot unlock a second pack', (await applyPass(secondPet.id)).data.error?.code === 'PASS_NOT_FOUND');
+  check('a pass-unlocked pack exports watermark-free', !(await packLibrary.getPackView('buyer', petTarget.id)).watermark);
+  const expPass = { ...(await call('checkout', { sku: 'pack-unlock-single' })).data.order, method: 'CARD' };
+  await prepare(expPass); approved(expPass); await confirm(expPass);
+  await store.withDB((db) => { db.orders.find((row) => row.id === expPass.id).passExpiresAt = new Date(Date.now() - 1000).toISOString(); });
+  check('an expired pass cannot be applied', (await applyPass((await pack()).id)).data.error?.code === 'PASS_NOT_FOUND');
+  check('existing pack-screen checkout still works alongside passes', (await order(await pack())).amount === 5900);
+  process.env.PAYMENT_CHECKOUT_DISABLED = '1';
+  check('emergency switch also stops direct purchases', (await call('checkout', { sku: 'ready-pack-original' })).status === 503 && (await call('checkout', { sku: 'pack-unlock-duo' })).status === 503);
+  delete process.env.PAYMENT_CHECKOUT_DISABLED;
+  check('retired credit SKUs still cannot be bought directly', (await call('checkout', { sku: 'credits-20' })).status === 400);
 
   const savedMode = process.env.NODE_ENV;
   const atomicReadiness = store.hasAtomicPaymentStore;

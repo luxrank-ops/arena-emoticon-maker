@@ -3,6 +3,8 @@ import { DIGITAL_CONSENT_VERSION } from '@/lib/payment-methods';
 import { isOrderPayable, SKUS } from '@/lib/pricing';
 import { logEvent, uid, withPaymentDB } from '@/lib/store';
 import type { Order } from '@/lib/types';
+import { addDays, isPackPassOrder, PACK_PASS_DAYS } from '@/lib/direct-purchase';
+import { DOWNLOAD_PERIOD_DAYS } from '@/lib/download-policy';
 
 export interface CheckoutConfirmation {
   orderId: string;
@@ -144,7 +146,8 @@ export async function confirmCheckout(userId: string, input: CheckoutConfirmatio
     const order = db.orders.find((item) => item.id === input.orderId && item.userId === userId);
     if (!order || order.provider !== provider) return { error: 'ORDER_NOT_FOUND' };
     // 팩 잠금 해제 주문은 대상 팩이 아직 내 것이고 잠겨 있을 때만 유효하다.
-    if (order.kind === 'unlock') {
+    // 유형별 완성권(packId 없는 unlock)은 대상 팩이 아직 없으므로 팩 확인을 건너뛴다.
+    if (order.kind === 'unlock' && order.packId) {
       const pack = db.packs.find((item) => item.id === order.packId && item.userId === userId);
       if (!pack) return { error: 'ORDER_NOT_FOUND' };
       if (pack.unlockedAt && order.status !== 'PAID') return { error: 'ORDER_UNAVAILABLE' };
@@ -195,6 +198,22 @@ export async function confirmCheckout(userId: string, input: CheckoutConfirmatio
     if (order.status !== 'PENDING') return null;
     if (db.orders.some((other) => other.id !== order.id && other.provider === provider && other.paymentKey === input.paymentKey && other.status === 'PAID')) return null;
     const nowIso = new Date().toISOString();
+    if (isPackPassOrder(order)) {
+      // 유형별 완성권: 금액·크레딧을 쌓지 않고, 그 유형 팩 1개에 쓸 1회 권리만 주문에 기록한다.
+      order.status = 'PAID';
+      order.paidAt = nowIso;
+      order.passExpiresAt = addDays(nowIso, PACK_PASS_DAYS);
+      logEvent(db, userId, 'pack_pass_paid', { orderId: order.id, sku: order.sku, amount: order.amount });
+      return { alreadyPaid: false, balance: account.credits };
+    }
+    if (order.kind === 'ready') {
+      // 기성 상품: 결제 승인 즉시 다운로드 권한(결제일 + 1년)을 연다.
+      order.status = 'PAID';
+      order.paidAt = nowIso;
+      order.downloadExpiresAt = addDays(nowIso, DOWNLOAD_PERIOD_DAYS);
+      logEvent(db, userId, 'ready_product_paid', { orderId: order.id, sku: order.sku, amount: order.amount });
+      return { alreadyPaid: false, balance: account.credits };
+    }
     if (order.kind === 'unlock') {
       const pack = db.packs.find((item) => item.id === order.packId && item.userId === userId);
       if (!pack) return null;

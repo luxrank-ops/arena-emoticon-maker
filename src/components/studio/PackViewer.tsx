@@ -20,6 +20,7 @@ import type { FrameView, Pack, Plan } from '@/lib/types';
 import { localizedPath, tr, type Locale } from '@/lib/i18n/locale';
 import { shareKakaoFeed } from '@/lib/kakao-share';
 import { CheckoutButton } from '@/components/payments/CheckoutButton';
+import { ApplyPassButton } from '@/components/payments/ApplyPassButton';
 import type { PackExportState } from '@/lib/packs';
 import { packDisplayTitle } from '@/lib/pack-title';
 import type { ReviewSheet } from '@/lib/reviewer-sheet';
@@ -37,6 +38,7 @@ export function PackViewer({
   reviewSheet = null,
   invite = null,
   checkoutReady = true,
+  pass = null,
   locale = 'ko',
 }: {
   pack: Pack;
@@ -51,6 +53,8 @@ export function PackViewer({
   invite?: ReferralSummary | null;
   /** 상점 결제 설정이 준비됐는지 — 아니면 잠금 해제 버튼을 '결제 준비 중'으로 막는다 */
   checkoutReady?: boolean;
+  /** 바로구매로 산 같은 유형 완성권(미사용) — 있으면 추가 결제 없이 적용 버튼을 먼저 보여 준다 */
+  pass?: { expiresLabel: string } | null;
   locale?: Locale;
 }) {
   const t = (ko: string, en: string) => tr(locale, ko, en);
@@ -545,6 +549,16 @@ export function PackViewer({
               <li>· {t('투명 PNG 12개 ZIP', 'ZIP of 12 transparent PNGs')}</li>
               <li>· {t('최초 고화질 완성 포함 · 무제한 생성 아님', 'Initial full-quality completion · not unlimited generation')}</li>
             </ul>
+            {pass ? (
+              <div className="mt-4">
+                <ApplyPassButton
+                  packId={initialPack.id}
+                  expiresLabel={pass.expiresLabel}
+                  disabled={!displayDone || total !== 12}
+                  label={displayDone && total === 12 ? t('보유한 완성권으로 완성 (추가 결제 없음)', 'Use my pack pass (no extra charge)') : t('미리보기 완료 후 완성권 적용', 'Complete the preview first')}
+                />
+              </div>
+            ) : null}
             <div className="mt-4">
               <CheckoutButton
                 sku={exportState?.unlockSku ?? 'pack-unlock-single'}
