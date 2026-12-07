@@ -135,9 +135,9 @@ export default function PrivacyPage() {
                 </tr>
                 <tr className="align-top">
                   <td className="py-2 font-bold text-ink">Cloudflare, Inc.<br /><span className="font-normal">101 Townsend St, San Francisco, CA 94107, USA<br />개인정보 문의: privacyquestions@cloudflare.com</span></td>
-                  <td className="py-2">웹사이트 호스팅 및 데이터 저장(계정·팩·주문 기록, 생성된 이미지) / 서비스 제공·보관</td>
-                  <td className="py-2">미국 등 Cloudflare 네트워크 국가 / 서비스 이용 시점 / 암호화된 전송 및 저장</td>
-                  <td className="py-2">회원 탈퇴·삭제 요청 또는 서비스 종료 시까지(법정 보존 항목 제외)</td>
+                  <td className="py-2">웹사이트 호스팅·서버 실행 및 접속 경로(Cloudflare Workers·CDN) / 서비스 제공</td>
+                  <td className="py-2">미국 등 Cloudflare 네트워크 국가 / 서비스 이용 시점 / 암호화된 전송</td>
+                  <td className="py-2">서비스 데이터(계정·팩·주문 기록, 생성된 이미지)는 보관하지 않으며, 접속 처리는 전송 시점에 한합니다</td>
                 </tr>
               </tbody>
             </table>
@@ -187,7 +187,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-sm font-black text-ink">8. 개인정보 처리의 위탁</h2>
           <p className="mt-2">
-            회사는 결제 업무를 아래와 같이 위탁합니다. 결제 과정에서 이름·이메일·휴대폰 번호와 주문명·금액·주문 식별자, 카드번호·승인 정보 등 결제에 필요한 정보가
+            회사는 결제와 서비스 운영(웹사이트 호스팅·데이터 보관) 업무를 아래와 같이 위탁합니다. 결제 과정에서 이름·이메일·휴대폰 번호와 주문명·금액·주문 식별자, 카드번호·승인 정보 등 결제에 필요한 정보가
             결제대행사와 카드사·간편결제사에 전송되며, 회사는 카드번호 전체를 보관하지 않습니다.
           </p>
           <table className="mt-2 w-full text-left text-[13px]">
@@ -207,8 +207,12 @@ export default function PrivacyPage() {
                 <td className="py-2">신용·체크카드 및 해당 상점에 승인된 간편결제의 승인·정산 대행</td>
               </tr>
               <tr>
+                <td className="py-2 font-bold text-ink">Google LLC (Google Cloud)</td>
+                <td className="py-2">데이터 보관 — 계정·팩·주문 기록, 생성된 이미지(Cloud Firestore)</td>
+              </tr>
+              <tr>
                 <td className="py-2 font-bold text-ink">Cloudflare, Inc.</td>
-                <td className="py-2">웹사이트 호스팅 및 데이터 보관(계정·팩·주문 기록, 생성된 이미지)</td>
+                <td className="py-2">웹사이트 호스팅 및 서버 실행(Cloudflare Workers), 접속 경로·보안(CDN·WAF)</td>
               </tr>
             </tbody>
           </table>

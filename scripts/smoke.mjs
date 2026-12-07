@@ -59,7 +59,7 @@ async function req(path, opts = {}) {
   } catch {
     /* html */
   }
-  return { status: res.status, json, text };
+  return { status: res.status, json, text, headers: res.headers };
 }
 
 const PALETTE = { skin: '#F6D3B3', skinShade: '#E8BA95', hair: '#332621', shirt: '#5AB8F5', accent: '#FF6B5B' };
@@ -92,6 +92,15 @@ console.log('[1] 정적 페이지');
 for (const p of ['/', '/studio/upload', '/reply', '/brief', '/goods', '/pricing', '/shop/original', '/billing', '/terms', '/privacy', '/refund', '/support']) {
   const r = await req(p);
   assert(r.status === 200, `GET ${p} → 200`);
+}
+{
+  // 상위 경로 /shop 은 404 대신 정본(/shop/original)으로 리다이렉트
+  const r = await req('/shop');
+  const location = r.headers.get('location') ?? '';
+  assert(
+    (r.status === 307 || r.status === 308) && location.endsWith('/shop/original'),
+    `GET /shop → ${r.status} ${location || '(no location)'}`,
+  );
 }
 
 console.log('\n[2] 헬스');

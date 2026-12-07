@@ -53,7 +53,7 @@ export async function SiteFooter() {
             {tr(locale, '상호', 'Business')}: {BUSINESS.name} · {tr(locale, '대표', 'Representative')}: {BUSINESS.owner}<br />
             {tr(locale, '사업자등록번호', 'Business registration')}: {BUSINESS.regNo} · {tr(locale, '통신판매업신고', 'E-commerce registration')}: {BUSINESS.mailOrder || tr(locale, '정보 미입력', 'Not provided')}<br />
             {tr(locale, '주소', 'Address')}: {BUSINESS.address}<br />
-            {tr(locale, '호스팅 제공자', 'Hosting provider')}: Cloudflare, Inc. (Cloudflare Workers · KV)<br />
+            {tr(locale, '호스팅 제공자', 'Hosting provider')}: Cloudflare, Inc. (Cloudflare Workers) · {tr(locale, '데이터 저장', 'Data storage')}: Google Cloud (Firestore)<br />
             {tr(locale, '문의', 'Contact')}: <a className="underline" href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a> · {BUSINESS.tel}<br />
             {tr(locale, BUSINESS.supportHours, 'Weekdays 10:00–18:00 KST · Closed weekends and Korean public holidays')}
           </p>
