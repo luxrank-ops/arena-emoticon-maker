@@ -293,6 +293,16 @@ export async function firestoreDebugRead(): Promise<string | null> {
   return (await firestoreRead()).raw;
 }
 
+/**
+ * 헬스체크용 읽기 전용 확인.
+ *  · 메타 문서 1건만 읽는다 — 청크 읽기·CAS 쓰기 없음. 스냅샷을 전부 읽고 그대로 되쓰는
+ *    방식은 헬스 호출 자체가 쓰기가 되어 경합을 만들고, 몰릴 때 연결 실패로 오탐됐다.
+ *  · 문서가 없어도(빈 저장소) 예외 없이 통과한다. 인증·네트워크 오류만 던진다.
+ */
+export async function firestorePing(): Promise<void> {
+  await getDoc(STORE_PATH);
+}
+
 // ─────────────────────────────────────────────────────────────
 // 생성 이미지 저장 (문서 1개 = 이미지 1장, base64 WebP)
 //  · 앱 상태 문서(emotime/store)와 분리해 1 MiB 상한과 CAS 충돌을 피한다.

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { firestoreCas, firestoreReadSafe, hasFirestore, storeLabel as firestoreStoreLabel } from '@/lib/firestore';
+import { firestoreCas, firestorePing, firestoreReadSafe, hasFirestore, storeLabel as firestoreStoreLabel } from '@/lib/firestore';
 import type {
   CharacterSheet,
   ContentReport,
@@ -424,6 +424,32 @@ export function storeStatus(): {
     fallbackWrites: state.fallbackWrites,
     importedFrom: state.importedFrom,
   };
+}
+
+/**
+ * 헬스체크 전용 저장소 프로브 (읽기 전용).
+ *  · withDB(() => null) 은 바꾸는 값이 없어도 읽은 스냅샷을 그대로 CAS 쓰기한다 → 헬스 호출마다
+ *    큰 쓰기가 생기고, 요청이 몰리면 CAS 경합으로 db.reachable:false 가 오탐되며 쓰기 지연까지 붙는다.
+ *  · 헬스는 '닿는가'만 보면 되므로 읽기 1회로 끝낸다 (Firestore 는 메타 문서 1건만 읽는다).
+ *  · 저장소 상태(state)는 건드리지 않는다 — 헬스 조회가 장애 플래그를 켜거나 풀지 않게.
+ */
+export async function probeStore(): Promise<boolean> {
+  const driver = getDriver();
+  try {
+    if (!driver) {
+      // 로컬 파일/메모리 — 디렉터리 확보와 1회 읽기만 (원격 쓰기 없음)
+      await load();
+      return true;
+    }
+    if (driver.backend === 'firestore') {
+      await firestorePing();
+      return true;
+    }
+    await driver.read();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function load(): Promise<DB> {
