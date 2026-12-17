@@ -1,8 +1,8 @@
 /** 공개 결제수단 코드. PG 승인 상태는 서버의 명시적 허용 목록으로만 결정한다. */
-export const PAYMENT_METHODS = ['CARD', 'NAVERPAY', 'TOSSPAY'] as const;
+export const PAYMENT_METHODS = ['CARD', 'KAKAOPAY', 'NAVERPAY', 'TOSSPAY'] as const;
 export type PaymentMethod = typeof PAYMENT_METHODS[number];
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  CARD: '신용·체크카드', NAVERPAY: '네이버페이', TOSSPAY: '토스페이',
+  CARD: '신용·체크카드', KAKAOPAY: '카카오페이', NAVERPAY: '네이버페이', TOSSPAY: '토스페이',
 };
 export const DIGITAL_CONSENT_VERSION = 'fixed-pack-2026-11-27-v1';
 

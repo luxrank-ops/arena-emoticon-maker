@@ -129,7 +129,7 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
     {available && provider === 'portone' && !twaCreditBlocked ? <>
       <fieldset className="mt-5" disabled={busy}>
         <legend className="text-sm font-black">결제수단 선택</legend>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {PAYMENT_METHODS.map((method) => {
             const enabled = methods.includes(method) && (!preparedMethod || preparedMethod === method);
             return <label key={method} className={`flex min-h-14 items-center gap-2 rounded-xl border px-3 py-3 text-xs font-bold ${enabled ? 'cursor-pointer border-primary/30 bg-white' : 'border-line bg-cream text-sub'}`}>

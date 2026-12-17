@@ -352,7 +352,7 @@ export interface Order {
   paymentKey?: string;
   /** 2 = 크레딧 없는 지정 팩 단건 판매. 과거 승인 복구는 기존 스냅샷을 사용한다. */
   checkoutVersion?: 2;
-  paymentMethod?: 'CARD' | 'NAVERPAY' | 'TOSSPAY';
+  paymentMethod?: 'CARD' | 'KAKAOPAY' | 'NAVERPAY' | 'TOSSPAY';
   consentVersion?: string;
   /** 결제 당시 특정 상품·제공량·약관의 스냅샷(구매자 연락처는 포함하지 않음) */
   consentSnapshot?: { sku: string; packId?: string; product?: 'pack' | 'pass' | 'ready'; cuts: number; amount: number; termsVersion: string; refundVersion: string };

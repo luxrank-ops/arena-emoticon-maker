@@ -199,13 +199,16 @@ async function call(name, body, headers = {}) {
   const reused = await order(); await prepare(reused);
   check('another order cannot reuse a paid identifier', (await confirm(reused, { paymentKey: o.paymentKey })).status === 409);
 
-  process.env.PORTONE_APPROVED_EASY_PAY_PROVIDERS = 'NAVERPAY,TOSSPAY';
+  process.env.PORTONE_APPROVED_EASY_PAY_PROVIDERS = 'KAKAOPAY,NAVERPAY,TOSSPAY';
   check('unknown method is not activated by configuration', methods.approvedPaymentMethods('INVALID,NAVERPAY').join(',') === 'CARD,NAVERPAY');
-  for (const method of ['NAVERPAY', 'TOSSPAY']) {
+  for (const method of ['KAKAOPAY', 'NAVERPAY', 'TOSSPAY']) {
     const easy = await order(null, method); await prepare(easy, method); approved(easy);
     check(`approved ${method} uses matching verified provider`, (await confirm(easy)).status === 200);
   }
-  check('new orders cannot select an unlisted method', (await call('checkout/prepare', { orderId: reused.id, agreeDigital: true, paymentMethod: 'KAKAOPAY' })).status === 422);
+  check('new orders cannot select an unknown method code', (await call('checkout/prepare', { orderId: reused.id, agreeDigital: true, paymentMethod: 'PAYCO' })).status === 422);
+  process.env.PORTONE_APPROVED_EASY_PAY_PROVIDERS = 'NAVERPAY,TOSSPAY';
+  check('a known but unapproved easy-pay method is refused by the prepare API', (await call('checkout/prepare', { orderId: reused.id, agreeDigital: true, paymentMethod: 'KAKAOPAY' })).data?.error?.code === 'PAYMENT_METHOD_UNAVAILABLE');
+  process.env.PORTONE_APPROVED_EASY_PAY_PROVIDERS = 'KAKAOPAY,NAVERPAY,TOSSPAY';
   check('an already-bound method cannot be swapped', (await call('checkout/prepare', { orderId: reused.id, agreeDigital: true, paymentMethod: 'TOSSPAY' })).status === 409);
 
   const legacy = { id: 'ord_legacy_credit_order', userId: 'buyer', kind: 'credits', sku: 'credits-20', title: 'Existing credit purchase', amount: 4900, credits: 20, plan: null, provider: 'portone', status: 'PENDING', consentAt: now, paymentKey: 'legacycredits-approved', createdAt: now };
