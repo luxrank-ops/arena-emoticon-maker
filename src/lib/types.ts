@@ -348,11 +348,14 @@ export interface Order {
   provider: string;
   createdAt: string;
   paidAt?: string;
+  /** 미결제 확인 후 관리자 취소·24시간 만료로 취소된 시각과 사유 */
+  cancelledAt?: string;
+  cancelReason?: 'admin' | 'expired';
   consentAt?: string;
   paymentKey?: string;
   /** 2 = 크레딧 없는 지정 팩 단건 판매. 과거 승인 복구는 기존 스냅샷을 사용한다. */
   checkoutVersion?: 2;
-  paymentMethod?: 'CARD' | 'NAVERPAY' | 'TOSSPAY';
+  paymentMethod?: 'CARD' | 'KAKAOPAY' | 'NAVERPAY' | 'TOSSPAY';
   consentVersion?: string;
   /** 결제 당시 특정 상품·제공량·약관의 스냅샷(구매자 연락처는 포함하지 않음) */
   consentSnapshot?: { sku: string; packId?: string; product?: 'pack' | 'pass' | 'ready'; cuts: number; amount: number; termsVersion: string; refundVersion: string };
@@ -517,6 +520,7 @@ export interface UsageEvent {
     | 'generate'
     | 'export'
     | 'order_paid'
+    | 'order_cancelled'
     | 'pack_unlocked'
     | 'pack_pass_paid'
     | 'pack_pass_applied'

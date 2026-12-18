@@ -9,6 +9,7 @@ import { getCurrentUser } from '@/lib/session';
 import { isPurchasableSku, SKUS, unlockSkuForPack } from '@/lib/pricing';
 import { fixedPackSaleReady } from '@/lib/fixed-pack';
 import { withPaymentDB } from '@/lib/store';
+import { expireStalePendingOrders } from '@/lib/order-cancel';
 import type { Order } from '@/lib/types';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/ratelimit';
 
@@ -55,6 +56,10 @@ export async function POST(req: Request) {
       provider: paymentProvider(),
       createdAt: new Date().toISOString(),
     };
+
+    // 24시간 지난 미결제 주문은 미승인 확인 후 만료해 새 주문(다른 결제수단 포함)을 막지 않게 한다.
+    // 조회가 불확실하면 기존 주문을 그대로 재사용한다(중복 과금 방지 우선).
+    await expireStalePendingOrders({ userId: user.id, limit: 5 }).catch(() => null);
 
     const result = await withPaymentDB((db) => {
       if (product !== 'pack') {

@@ -456,6 +456,36 @@ async function call(name, body, headers = {}) {
   delete process.env.PAYMENT_CHECKOUT_DISABLED;
   check('retired credit SKUs still cannot be bought directly', (await call('checkout', { sku: 'credits-20' })).status === 400);
 
+
+  console.log('\nAdmin order cancel and pending expiry');
+  const orderCancel = loadTs(path.join(root, 'src/lib/order-cancel.ts'));
+  const stuck = await order(); await prepare(stuck);
+  check('non-admin cannot cancel a pending order', (await call('admin/payments/cancel', { orderId: stuck.id })).status === 403);
+  currentUserId = 'account_admin';
+  const cancelled = await call('admin/payments/cancel', { orderId: stuck.id });
+  const stuckRow = await store.withDB((db) => db.orders.find((row) => row.id === stuck.id));
+  check('admin cancels an unpaid pending order after provider lookup', cancelled.status === 200 && cancelled.data.status === 'CANCELLED' && stuckRow.status === 'CANCELLED' && stuckRow.cancelReason === 'admin' && !!stuckRow.cancelledAt);
+  check('cancel leaves an audit event', await store.withDB((db) => db.events.some((e) => e.type === 'order_cancelled' && e.meta.orderId === stuck.id && e.meta.actorId === 'account_admin')));
+  check('admin cancel is idempotent', (await call('admin/payments/cancel', { orderId: stuck.id })).data.alreadyCancelled === true);
+  currentUserId = 'buyer';
+  check('cancelled order no longer blocks a new order for the same pack', (await call('checkout', { sku: stuck.sku, packId: stuck.packId })).data.order.id !== stuck.id);
+  const approvedPending = await order(); await prepare(approvedPending); approved(approvedPending);
+  currentUserId = 'account_admin';
+  check('admin cannot cancel an order the provider already approved', (await call('admin/payments/cancel', { orderId: approvedPending.id })).data.error?.code === 'ORDER_ALREADY_PAID' && await store.withDB((db) => db.orders.find((row) => row.id === approvedPending.id).status === 'PENDING'));
+  currentUserId = 'buyer';
+  await confirm(approvedPending);
+  const stale = await order(); await prepare(stale);
+  const fresh = await order();
+  await store.withDB((db) => { db.orders.find((row) => row.id === stale.id).createdAt = new Date(Date.now() - 25 * 3600_000).toISOString(); });
+  const expiry = await orderCancel.expireStalePendingOrders({ userId: 'buyer', limit: 50 });
+  check('pending order older than 24h expires after unpaid lookup', expiry.expired.includes(stale.id) && await store.withDB((db) => { const row = db.orders.find((r) => r.id === stale.id); return row.status === 'CANCELLED' && row.cancelReason === 'expired'; }));
+  check('fresh pending order is not expired', !expiry.expired.includes(fresh.id) && await store.withDB((db) => db.orders.find((row) => row.id === fresh.id).status === 'PENDING'));
+  const staleReady = { ...(await call('checkout', { sku: 'ready-pack-original' })).data.order, method: 'CARD' };
+  await prepare(staleReady);
+  await store.withDB((db) => { db.orders.find((row) => row.id === staleReady.id).createdAt = new Date(Date.now() - 25 * 3600_000).toISOString(); });
+  const renewed = await call('checkout', { sku: 'ready-pack-original' });
+  check('checkout auto-expires a stale pending order and creates a new one', renewed.status === 200 && renewed.data.order.id !== staleReady.id && await store.withDB((db) => db.orders.find((row) => row.id === staleReady.id).status === 'CANCELLED'));
+
   const savedMode = process.env.NODE_ENV;
   const atomicReadiness = store.hasAtomicPaymentStore;
   process.env.NODE_ENV = 'production'; store.hasAtomicPaymentStore = () => true;
