@@ -71,19 +71,21 @@ const worker = {
       console.error("[cron] CRON_SECRET 이 없어 얼굴 파기 크론을 건너뜁니다");
       return;
     }
-    try {
-      const response = await (vinextHandler as any).fetch(
-        new Request(`${CANONICAL_ORIGIN}/api/cron/purge`, {
-          method: "GET",
-          headers: { authorization: `Bearer ${secret}` },
-        }),
-        env,
-        ctx,
-      );
-      const body = await response.text().catch(() => "");
-      console.log(`[cron] face-purge ${response.status} ${body.slice(0, 400)}`);
-    } catch (error) {
-      console.error(`[cron] face-purge 실패: ${(error as Error)?.message ?? error}`);
+    for (const job of ["purge", "order-expiry"]) {
+      try {
+        const response = await (vinextHandler as any).fetch(
+          new Request(`${CANONICAL_ORIGIN}/api/cron/${job}`, {
+            method: "GET",
+            headers: { authorization: `Bearer ${secret}` },
+          }),
+          env,
+          ctx,
+        );
+        const body = await response.text().catch(() => "");
+        console.log(`[cron] ${job} ${response.status} ${body.slice(0, 400)}`);
+      } catch (error) {
+        console.error(`[cron] ${job} 실패: ${(error as Error)?.message ?? error}`);
+      }
     }
   },
 };
