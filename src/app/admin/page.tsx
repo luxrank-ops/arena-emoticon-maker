@@ -7,6 +7,7 @@ import { won } from '@/lib/pricing';
 import { purgeStats } from '@/lib/purge';
 import { paymentReviewItems } from '@/lib/payment-review';
 import { AdminPaymentReview } from '@/components/payments/AdminPaymentReview';
+import { AdminRefundSync } from '@/components/payments/AdminRefundSync';
 import { AdminContentReports } from '@/components/moderation/AdminContentReports';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,11 @@ export default async function AdminPage() {
       creditsIssued,
       creditsSpent,
       paymentReview: paymentReviewItems(db).slice(0, 20),
+      refundCandidates: db.orders
+        .filter((o) => o.status === 'PAID' && !!o.paymentKey && (o.provider === 'portone' || o.provider === 'toss'))
+        .slice(-10)
+        .reverse()
+        .map((o) => ({ orderId: o.id, title: o.title, amount: o.amount, kind: o.kind, paidAt: o.paidAt })),
       contentReports: db.contentReports.slice(-20).reverse().map((report) => {
         const pack = db.packs.find((item) => item.id === report.packId);
         const frame = pack?.frames.find((item) => item.id === report.frameId);
@@ -124,6 +130,8 @@ export default async function AdminPage() {
           <AdminContentReports items={m.contentReports} />
 
           <AdminPaymentReview items={m.paymentReview} />
+
+          <AdminRefundSync items={m.refundCandidates} />
 
           <PurgePanel stats={purge} />
 

@@ -64,6 +64,7 @@ PAYMENT_PROVIDER=portone
 PORTONE_STORE_ID=        # 해당 상점 실제 공개 ID
 PORTONE_CHANNEL_KEY=    # 해당 MID에 연결한 실제 채널
 PORTONE_API_SECRET=     # 서버 Secret에만 등록
+PORTONE_WEBHOOK_SECRET= # 포트원 웹훅 시크릿(whsec_...). 있으면 서명 검증, 없으면 조회 검증만
 PORTONE_APPROVED_EASY_PAY_PROVIDERS=  # 기본은 비워 둠 → 카드만
 PAYMENT_CHECKOUT_DISABLED=1          # 출시 승인 뒤 해제
 STORE_BACKEND=firestore              # 또는 kv, 데이터 이관 완료 후
@@ -106,15 +107,58 @@ STORE_BACKEND=firestore              # 또는 kv, 데이터 이관 완료 후
 | 중복 결제 주장 | 두 승인과 두 주문/팩을 대조, 취소 절차 적용 |
 | 동의·PG 응답 스키마 누락 | 검증을 느슨하게 바꾸지 말고 승인된 응답/계약 확인 |
 
-## 8. 환불
+## 8. 환불 · PG 취소 동기화 (2026-12-19~)
 
-자동 취소/부분 환불 API, 취소 웹훅, 유·무상 크레딧 소비 귀속은 아직 없다. 확정된 `/refund`와 법령에 따라 운영자가 PG에서 취소하고 원장·팩/권리 종료를 대조한다. 실제 PG 취소와 앱 상태가 다르면 `PAID` 주문의 복구가 권리를 되살릴 수 있으므로, 신규 결제를 멈추고 취소 상태/환불 기록/제공 권리를 같은 운영 절차로 확인한다. 단순 DB 삭제로 환불을 대신하지 않는다.
+**PG에서 전액 취소된 결제가 앱에 남지 않도록 취소 웹훅과 운영자 동기화를 추가했다.** 실제 PG 취소(환불) 요청 자체는 여전히 운영자가 포트원·PG 관리자에서 수행한다(앱이 취소 API를 대행 호출하지 않는다). 확정된 `/refund`와 법령에 따라 운영자가 PG에서 취소한 뒤, 아래 경로가 앱 주문을 `CANCELLED`로 옮기고 지급 권리를 회수한다.
 
-환불 처리기 도입은 별도 설계·테스트가 필요하다(부분취소·중복·웹훅·원장 역분개·권한 회수·감사기록). 미제공/하자/가분적인 미사용 부분 등 법령상 권리를 일괄 배제하지 않는다.
+### 8-1. 경로
+
+| 경로 | 누가·언제 | 동작 |
+|---|---|---|
+| `POST /api/webhooks/portone` | 포트원 V2 웹훅 (`Transaction.Cancelled`, `Transaction.PartialCancelled`) | 본문은 트리거로만 쓰고 **포트원 결제 단건 조회**로 취소·금액·상점을 확인한 뒤 `PAID → CANCELLED` 전이 + 권리 회수(멱등) |
+| `POST /api/admin/payments/sync {orderId}` | 운영자가 웹훅 누락·수동 취소 뒤 실행 (`/admin`의 「환불 동기화 (PAID 주문)」 버튼) | 같은 단건 조회·동기화. 포트원이 아직 `PAID`면 아무것도 바꾸지 않고 `ORDER_ALREADY_PAID`(409) |
+| `POST /api/admin/payments/cancel {orderId}` | 운영자 | `PENDING`이면 기존 미결제 해제(§9, 그대로). `PAID`이면 위 동기화와 동일하게 PG 취소가 확인된 경우에만 전이·회수 |
+| `POST /api/checkout/recover` · `POST /api/checkout/confirm` | 고객이 「승인 결과 확인」·결제 복귀 시 | PG 조회에서 `CANCELLED`가 보이면 주문을 `CANCELLED`로 정리(권리 회수 포함)하고 `ORDER_CANCELLED`를 돌려준다. `PAID`면 기존처럼 `alreadyPaid` |
+
+- 웹훅 서명: `PORTONE_WEBHOOK_SECRET`(Worker Secret, `whsec_...`)이 설정돼 있으면 Standard Webhooks(`webhook-id`/`webhook-timestamp`/`webhook-signature`, 5분 허용 오차) 서명을 먼저 검증하고 불일치는 401로 거부한다. 미설정이어도 상태 변경은 항상 포트원 단건 조회 결과(결제 ID·상점·금액·통화, v2 주문은 `customData.orderId`까지)와 일치할 때만 일어나므로 위조 본문으로 권한이 바뀌지 않는다. 시크릿을 설정하면 이중 방어가 된다.
+- 웹훅 응답: 상태를 바꿨거나 무시해도 되는 요청(모르는 이벤트·이미 취소·주문 없음·부분 취소)은 2xx로 끝내 재전송을 멈춘다. **단건 조회 실패(503 `PAYMENT_RETRY`)·저장소 경합(503 `STORE_BUSY`)만** 포트원 재시도를 유도한다.
+- 부분 취소(`PARTIAL_CANCELLED`)는 자동 회수하지 않는다. 주문은 `PAID`로 두고 `refund_review_required` 감사 이벤트만 남기므로 운영자가 제공 범위를 확인해 대사한다.
+- 금액·상점·`customData` 불일치도 전이하지 않고 `refund_review_required` 이벤트를 남긴 뒤 409/무시 응답. 강제로 `CANCELLED` 처리하지 않는다.
+
+### 8-2. 상품 유형별 권리 회수
+
+| 주문 `kind` | 회수·반영 |
+|---|---|
+| `ready` (기성 12컷) | 주문 `CANCELLED` → `readyDownloadActive`/`findActiveReadyOrder`가 즉시 거짓 → `/shop/original`·`/billing` 다운로드 닫힘 (`downloadExpiresAt`·`firstDownloadAt` 기록은 보존) |
+| `unlock` + `packId` (지정 팩 완성) | 그 주문이 연 팩의 `unlockedAt`·`unlockSku`를 지워 다시 잠금(`packExportState` paywall·워터마크). 같은 팩을 여는 다른 `PAID` 주문이 있으면 유지, 다른 SKU 권리로 열린 팩이면 자동 회수하지 않고 `PACK_NOT_RELOCKED` 표시 |
+| `unlock`, `packId` 없음 (유형별 완성권) | 미사용이면 상태 전이만으로 적용 불가(`findUsablePass`·`paidPassCount` 제외). 이미 적용(`passPackId`)했으면 그 팩을 위와 같은 규칙으로 다시 잠금 |
+| `credits` (레거시 크레딧 충전) | 미사용 잔액 범위에서만 회수: `min(보유 잔액, 지급량)`을 차감하고 `REFUND` 원장 기록. 이미 써 버린 부분(`creditsUnrecovered`)은 음수 잔액을 만들지 않고 `CREDITS_ALREADY_USED` 표시 |
+| `subscription` (레거시 플랜) | 더 최신 `PAID` 구독 주문이 없으면 `plan=FREE`·`planExpiresAt` 제거, `SUBSCRIPTION_GRANT` 크레딧은 위와 같이 회수. 더 최신 구독이 있으면 `PLAN_FROM_NEWER_ORDER` 표시. 지급 크레딧 회수는 `credits`와 동일 |
+| `goods` (실물) | `SHIPPED`/`DELIVERED` 전이면 상태를 건드리지 않고 `GOODS_ALREADY_SHIPPED` 표시. 그 전이면 `goodsStatus=CANCELLED` |
+
+- 전이는 `withPaymentDB`(CAS) 한 번으로 `order.status='CANCELLED'`, `cancelledAt`, `cancelReason='pg_cancelled'`, `refundedAt`, `refundSource(webhook|admin|recover)`와 권리 회수를 함께 저장한다. 이미 `CANCELLED`인 주문은 멱등하게 `alreadyCancelled:true`로 끝나고 원장을 다시 건드리지 않는다. `PENDING` 주문이 PG에서 이미 취소된 경우에는 지급된 권리가 없으므로 `CANCELLED`로만 정리한다(`cancelledWithoutGrant:true`).
+- 감사 이벤트: `order_refunded`(주문·금액·사유·source·actorId·취소 거래번호·회수 요약), `refund_review_required`(수동 대사 필요), `PENDING` 정리는 `order_cancelled(reason=pg_cancelled)`.
+
+### 8-3. 남은 한계
+
+- **부분 환불 자동화·원장 역분개·유상/무상 크레딧 소비 귀속·자동 PG 취소 호출은 아직 없다.** 부분 취소는 대사 이벤트만 남긴다.
+- 이미 고화질로 완성된 팩 컷의 이미지 자체를 삭제하지는 않는다(다시 잠금·워터마크·내보내기 차단으로 접근을 닫는다). 이미 다운로드한 파일은 회수할 수 없다.
+- `goods` 배송 후 환불·구독 기간 일할 계산은 자동화하지 않는다.
+- 실제 PG 취소와 앱 상태가 다르면 위 동기화를 실행해 대조한다. 단순 DB 삭제로 환불을 대신하지 않는다.
 
 ## 9. 미결제 주문 해제 (관리자 취소 · 24시간 만료)
 
 - 결제 준비까지 갔지만 승인되지 않은 `PENDING` 주문은 같은 상품의 새 주문 생성을 막는다. 운영자는 관리자 API `POST /api/admin/payments/cancel {orderId}` 로 해제할 수 있다.
-- 취소는 결제사(포트원/토스) 단건 조회로 미승인을 확인한 뒤에만 `PENDING→CANCELLED` 로 전이하고 `order_cancelled` 감사 이벤트(사유·실행자)를 남긴다. 승인된 주문은 취소되지 않으며 복구·환불 절차를 쓴다. 조회가 불확실하면 취소하지 않는다.
+- 취소는 결제사(포트원/토스) 단건 조회로 미승인을 확인한 뒤에만 `PENDING→CANCELLED` 로 전이하고 `order_cancelled` 감사 이벤트(사유·실행자)를 남긴다. 승인된(`PAID`) 주문은 이 경로로 지우지 않으며, PG에서 취소가 확인된 경우에만 §8 동기화(같은 `POST /api/admin/payments/cancel` 또는 `/api/admin/payments/sync`)가 `CANCELLED` 전이·권리 회수를 수행한다. 조회가 불확실하면 취소하지 않는다.
 - 생성 후 24시간 지난 `PENDING` 주문은 같은 미승인 확인을 거쳐 자동 만료된다. 실행 지점은 매일 크론(`/api/cron/order-expiry`)과 주문 생성 시점의 기회적 스윕이다.
 - 취소된 주문은 삭제하지 않고 `cancelledAt`·`cancelReason(admin|expired)`·결제키를 보존한다.
+
+## 10. 취소 웹훅 · 환불 동기화 운영 절차
+
+1. **포트원 콘솔 등록(최초 1회):** 포트원 관리자콘솔 → 결제연동 → 웹훅에 `https://emotihak.com/api/webhooks/portone` 을 등록한다(웹훅 버전 `2024-04-25`). 결제 관련 이벤트 중 `Transaction.Cancelled`(전액 취소)·`Transaction.PartialCancelled`(부분 취소)를 사용한다. 등록 전에 취소가 일어나도 운영자 동기화(아래 3)로 회수할 수 있다.
+2. **시크릿(선택·권장):** 포트원 웹훅 시크릿을 Worker Secret `PORTONE_WEBHOOK_SECRET` 으로 등록하면 서명을 검증한다(미등록이면 서명 검증을 건너뛰고 조회 결과만으로 판정). Cloudflare 대시보드 Variables/Secrets에서 설정한다.
+3. **웹훅을 놓쳤거나 콘솔에서 수동 취소한 뒤:** `/admin` → 「환불 동기화 (PAID 주문)」에서 해당 주문의 「결제사 취소 확인·동기화」를 누르거나
+   `curl -X POST https://emotihak.com/api/admin/payments/sync -H 'content-type: application/json' -b <관리자 세션> -d '{"orderId":"ord_..."}'`
+   를 실행한다. 결과가 `ORDER_ALREADY_PAID`면 포트원에서 아직 취소되지 않은 것이므로 포트원·PG에서 취소를 먼저 완료한다. `PAYMENT_REVIEW`/`REFUND_PARTIAL_REVIEW`면 결제 상세를 수동 대사한다.
+4. **모니터링:** 이벤트 `refund_review_required` 와 `order_refunded` 를 `/admin`·DB 이벤트에서 확인한다. `/billing`·`/shop/original`·팩 화면에서 취소 후 권한이 닫혔는지 확인한다.
+5. **배포 전 점검:** `npm run test:payments`(포함 `scripts/test-refund-sync.cjs`), `npm run test:checkout`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. `preflight:payments` 간편결제 허용 코드는 `KAKAOPAY,NAVERPAY,TOSSPAY` 다.

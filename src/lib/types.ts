@@ -348,9 +348,12 @@ export interface Order {
   provider: string;
   createdAt: string;
   paidAt?: string;
-  /** 미결제 확인 후 관리자 취소·24시간 만료로 취소된 시각과 사유 */
+  /** 미결제 확인 후 관리자 취소·24시간 만료, 또는 PG 취소(환불) 확인으로 취소된 시각과 사유 */
   cancelledAt?: string;
-  cancelReason?: 'admin' | 'expired';
+  cancelReason?: 'admin' | 'expired' | 'pg_cancelled';
+  /** 결제사 취소(환불)를 확인해 CANCELLED 로 동기화한 시각·경로(취소 웹훅·관리자 동기화·주문 복구) */
+  refundedAt?: string;
+  refundSource?: 'webhook' | 'admin' | 'recover';
   consentAt?: string;
   paymentKey?: string;
   /** 2 = 크레딧 없는 지정 팩 단건 판매. 과거 승인 복구는 기존 스냅샷을 사용한다. */
@@ -521,6 +524,8 @@ export interface UsageEvent {
     | 'export'
     | 'order_paid'
     | 'order_cancelled'
+    | 'order_refunded'
+    | 'refund_review_required'
     | 'pack_unlocked'
     | 'pack_pass_paid'
     | 'pack_pass_applied'

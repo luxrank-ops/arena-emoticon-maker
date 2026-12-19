@@ -23,7 +23,7 @@ if (provider === 'portone') {
     else pass(`${name} 확인`);
   }
   const easyPay = value('PORTONE_APPROVED_EASY_PAY_PROVIDERS').split(',').map((method) => method.trim().toUpperCase()).filter(Boolean);
-  if (easyPay.some((method) => !['NAVERPAY', 'TOSSPAY'].includes(method))) fail('간편결제 허용 목록에 지원하지 않는 코드가 있습니다. NAVERPAY,TOSSPAY만 설정할 수 있습니다.');
+  if (easyPay.some((method) => !['KAKAOPAY', 'NAVERPAY', 'TOSSPAY'].includes(method))) fail('간편결제 허용 목록에 지원하지 않는 코드가 있습니다. KAKAOPAY,NAVERPAY,TOSSPAY만 설정할 수 있습니다.');
   if (easyPay.length) warn('간편결제 수단을 설정했습니다. 해당 상점/MID의 서면 승인·채널 지원은 자동 검증되지 않습니다.');
   else pass('간편결제 미활성: 기본 카드 전용');
   if (present('PORTONE_STORE_ID') && !value('PORTONE_STORE_ID').startsWith('store-')) fail('PORTONE_STORE_ID 형식이 올바르지 않습니다.');
