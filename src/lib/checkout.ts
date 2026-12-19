@@ -5,6 +5,11 @@ import { logEvent, uid, withPaymentDB } from '@/lib/store';
 import type { Order } from '@/lib/types';
 import { addDays, isPackPassOrder, PACK_PASS_DAYS } from '@/lib/direct-purchase';
 import { DOWNLOAD_PERIOD_DAYS } from '@/lib/download-policy';
+import { CheckoutError } from '@/lib/checkout-error';
+import { syncRefundedOrder } from '@/lib/order-refund';
+
+// 기존 import 경로(`@/lib/checkout`) 호환을 위해 다시 내보낸다.
+export { CheckoutError } from '@/lib/checkout-error';
 
 export interface CheckoutConfirmation {
   orderId: string;
@@ -18,13 +23,6 @@ export interface CheckoutResult {
   credits: number;
   kind: Order['kind'];
   packId?: string;
-}
-
-export class CheckoutError extends Error {
-  constructor(public code: string, message: string, public status = 409) {
-    super(message);
-    this.name = 'CheckoutError';
-  }
 }
 
 type Reservation =
@@ -68,6 +66,10 @@ async function verifyPortonePayment(input: CheckoutConfirmation, order: Order) {
   if (!response.ok) throw retryError();
 
   const data = await response.json().catch(() => null) as PortOnePayment | null;
+  if (data && data.status === 'CANCELLED' && data.id === input.paymentKey && (!data.storeId || data.storeId === config.storeId)) {
+    // PG에서 이미 취소된 주문 — 상태를 '승인 대기'로 남겨 두지 않고 호출자가 취소 동기화·권리 회수를 하도록 알린다.
+    throw new CheckoutError('ORDER_CANCELLED', '결제가 취소(환불)된 주문이에요. 구매 내역에서 상태를 확인해 주세요.');
+  }
   if (!data || data.status !== 'PAID' || data.amount?.total !== input.amount || data.id !== input.paymentKey || data.currency !== 'KRW' || data.storeId !== config.storeId) {
     throw new CheckoutError('PAYMENT_REVIEW', '결제 상태를 자동 확인할 수 없어요. 고객센터에 주문번호를 알려 주세요.');
   }
@@ -133,6 +135,9 @@ async function verifyTossPayment(input: CheckoutConfirmation, order: Order) {
   if (!response.ok) throw retryError();
 
   const data = await response.json().catch(() => null) as TossPayment | null;
+  if (data && data.status === 'CANCELED' && data.paymentKey === input.paymentKey && data.orderId === input.orderId) {
+    throw new CheckoutError('ORDER_CANCELLED', '결제가 취소(환불)된 주문이에요. 구매 내역에서 상태를 확인해 주세요.');
+  }
   if (!data || data.paymentKey !== input.paymentKey || data.orderId !== input.orderId || data.totalAmount !== input.amount || data.status !== 'DONE' || !['카드', '간편결제'].includes(data.method ?? '')) {
     throw new CheckoutError('PAYMENT_REVIEW', '결제 상태를 자동 확인할 수 없어요. 고객센터에 주문번호를 알려 주세요.');
   }
@@ -276,11 +281,24 @@ export async function recoverCheckout(userId: string, orderId: string): Promise<
   });
   if (!snapshot) throw new CheckoutError('ORDER_NOT_FOUND', '주문을 찾을 수 없습니다', 404);
   if (snapshot.status === 'PAID') {
+    // PG에서 이미 취소됐는데 앱만 PAID 로 남은 주문은 복구 시 취소를 동기화하고 권리를 회수한다.
+    const synced = await syncRefundedOrder({ orderId, actorId: `recover:${userId}`, source: 'recover' }).catch(() => null);
+    if (synced?.changed || synced?.alreadyCancelled) {
+      throw new CheckoutError('ORDER_CANCELLED', '결제가 취소(환불)되어 구매 권리가 회수된 주문이에요.', 409);
+    }
     return { orderId, alreadyPaid: true, credits: snapshot.balance, kind: snapshot.kind, ...(snapshot.packId ? { packId: snapshot.packId } : {}) };
   }
   if (snapshot.status !== 'PENDING') {
     throw new CheckoutError('ORDER_UNAVAILABLE', '복구할 수 없는 주문 상태입니다. 고객센터에 문의해 주세요.');
   }
   if (!snapshot.paymentKey) throw new CheckoutError('PAYMENT_NOT_STARTED', '저장된 결제 승인 정보가 없습니다. 주문 페이지에서 결제를 먼저 진행해 주세요.');
-  return confirmCheckout(userId, { orderId, paymentKey: snapshot.paymentKey, amount: snapshot.amount });
+  try {
+    return await confirmCheckout(userId, { orderId, paymentKey: snapshot.paymentKey, amount: snapshot.amount });
+  } catch (error) {
+    if (error instanceof CheckoutError && error.code === 'ORDER_CANCELLED') {
+      // 승인 대기 주문이 PG에서 이미 취소됐다면 CANCELLED 로 정리한다(지급 권리 없음, 멱등).
+      await syncRefundedOrder({ orderId, actorId: `recover:${userId}`, source: 'recover' }).catch(() => null);
+    }
+    throw error;
+  }
 }
