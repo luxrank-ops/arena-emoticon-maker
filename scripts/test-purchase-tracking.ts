@@ -200,6 +200,24 @@ console.log('\n[7] TTL — 30일 지난 저장 기록은 보고 대상 (그 안�
   check('빈 주문번호는 보고하지 않는다', claimPurchaseReport('   ', storage, now) === false);
 }
 
+console.log('\n[7b] 계측(track)이 예외를 던져도 결제 확인 성공은 유지된다');
+{
+  resetPurchaseTrackingMemoryForTests();
+  const storage = new MemoryStorage();
+  const calls: Call[] = [];
+  const outcome = await confirmPaymentAndReport(
+    { orderId: 'ord_track_throw', mode: 'portone' },
+    {
+      fetchImpl: reply(200, { ok: true, orderId: 'ord_track_throw', alreadyPaid: false, credits: 0, kind: 'unlock', packId: 'pack_6', amount: 5900 }, calls),
+      storage,
+      track: () => { throw new Error('analytics exploded'); },
+      now,
+    },
+  );
+  check('track 예외에도 outcome.ok === true', outcome.ok === true);
+  check('성공 결과(kind·packId·amount)를 그대로 돌려준다', outcome.ok && outcome.result.kind === 'unlock' && outcome.result.packId === 'pack_6' && outcome.result.amount === 5900);
+}
+
 console.log('\n[8] 화면 배선 — PaymentSuccess 가 포트원 경로를 더 이상 제외하지 않는다');
 {
   const src = read('src/components/payments/PaymentSuccess.tsx');

@@ -106,7 +106,11 @@ export function reportPurchaseOnce(
 ): boolean {
   if (!result?.orderId) return false;
   if (!claimPurchaseReport(result.orderId, deps.storage ?? null, deps.now ?? Date.now())) return false;
-  deps.track?.('purchase', purchaseEventProps(result));
+  try {
+    deps.track?.('purchase', purchaseEventProps(result));
+  } catch {
+    /* 계측 실패가 결제 성공 표시를 막지 않는다 */
+  }
   return true;
 }
 
@@ -152,7 +156,12 @@ export async function confirmPaymentAndReport(
       ...(typeof json.credits === 'number' ? { credits: json.credits } : {}),
       ...(typeof json.alreadyPaid === 'boolean' ? { alreadyPaid: json.alreadyPaid } : {}),
     };
-    const reported = reportPurchaseOnce(result, { storage: deps.storage ?? null, track: deps.track, now: deps.now });
+    let reported = false;
+    try {
+      reported = reportPurchaseOnce(result, { storage: deps.storage ?? null, track: deps.track, now: deps.now });
+    } catch {
+      reported = false;
+    }
     return { ok: true, result, reported };
   } catch (e) {
     return { ok: false, error: (e as Error)?.message || '결제를 확인하지 못했어요.' };
