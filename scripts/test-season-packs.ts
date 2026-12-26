@@ -90,6 +90,8 @@ check('12/26 → 새해 open', tv('newyear', at('2026-12-26T00:00:00+09:00')).st
 check('01/15 → 설날 teasing · D-5', tv('lunar', at('2027-01-15T09:00:00+09:00')).stage === 'teasing' && tv('lunar', at('2027-01-15T09:00:00+09:00')).dday === 5);
 check('01/20 → 설날 open', tv('lunar', at('2027-01-20T00:00:00+09:00')).stage === 'open');
 check('01/07 → 크리스마스 closed', tv('christmas', at('2027-01-07T00:00:00+09:00')).stage === 'closed');
+check('closeLabel 은 마지막 판매일(1월 6일)', tv('christmas', at('2026-12-20T09:00:00+09:00')).closeLabel === '1월 6일');
+check('closeLabelEn 은 1/6', tv('christmas', at('2026-12-20T09:00:00+09:00')).closeLabelEn === '1/6');
 check('preview → 세 팩 모두 open·해제', seasonViews(today, true).every((v) => v.stage === 'open' && v.unlocked));
 check('티저 목록은 종료 팩 제외', seasonTeaserViews(at('2027-03-01T00:00:00+09:00')).length === 0);
 check(

@@ -36,6 +36,12 @@ export default defineConfig({
       // 계정당 최초 1팩(평생 1회) — 날짜로 초기화되지 않는 생애 키(pack:life).
       TRIAL_PREVIEW_PACKS_PER_USER: bindings.text("1"),
       TRIAL_PREVIEW_PACKS_PER_IP_DAY: bindings.text("2"),
+      // 사진 특징 재확인(텍스트 모델) 전역 하루·월 상한 — 12/24~25 토큰 폭증 대응.
+      TRIAL_PREPS_PER_DAY: bindings.text("300"),
+      TRIAL_PREPS_PER_MONTH: bindings.text("3000"),
+      // 체험 밖(관리자·플레이 구매·완성권 이행) 사진 재확인 예산 — 무료 트래픽과 분리
+      TRIAL_PREPS_PAID_PER_DAY: bindings.text("600"),
+      TRIAL_PREPS_PAID_PER_MONTH: bindings.text("6000"),
       GEMINI_PHOTO_MODEL: bindings.text("gemini-3-pro-image-preview"),
       GEMINI_STYLE_MODEL: bindings.text("gemini-3.1-flash-image-preview"),
       GEMINI_TEXT_MODEL: bindings.text("gemini-flash-latest"),

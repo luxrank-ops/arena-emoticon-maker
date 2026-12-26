@@ -22,6 +22,8 @@ export interface CheckoutResult {
   alreadyPaid: boolean;
   credits: number;
   kind: Order['kind'];
+  /** 주문 금액(원) — 클라이언트 purchase 계측의 value 로 쓴다(서버 저장값만 신뢰). */
+  amount: number;
   packId?: string;
 }
 
@@ -184,7 +186,7 @@ export async function confirmCheckout(userId: string, input: CheckoutConfirmatio
     };
     throw new CheckoutError(reserved.error, messages[reserved.error] ?? '주문 또는 결제 정보를 확인해 주세요.', reserved.error === 'ORDER_NOT_FOUND' ? 404 : 409);
   }
-  if (reserved.paid) return { orderId: reserved.order.id, alreadyPaid: true, credits: reserved.balance, kind: reserved.order.kind, ...(reserved.order.packId ? { packId: reserved.order.packId } : {}) };
+  if (reserved.paid) return { orderId: reserved.order.id, alreadyPaid: true, credits: reserved.balance, kind: reserved.order.kind, amount: reserved.order.amount, ...(reserved.order.packId ? { packId: reserved.order.packId } : {}) };
 
   if (provider === 'toss') {
     await verifyTossPayment(input, reserved.order);
@@ -262,7 +264,7 @@ export async function confirmCheckout(userId: string, input: CheckoutConfirmatio
     return { alreadyPaid: false, balance: account.credits };
   });
   if (!settled) throw new CheckoutError('PAYMENT_REVIEW', '결제 확인이 필요합니다. 고객센터에 문의해 주세요.');
-  return { orderId: input.orderId, alreadyPaid: settled.alreadyPaid, credits: settled.balance, kind: reserved.order.kind, ...(reserved.order.packId ? { packId: reserved.order.packId } : {}) };
+  return { orderId: input.orderId, alreadyPaid: settled.alreadyPaid, credits: settled.balance, kind: reserved.order.kind, amount: reserved.order.amount, ...(reserved.order.packId ? { packId: reserved.order.packId } : {}) };
 }
 
 /** 저장된 결제키만 사용하므로 닫힌 결제창의 주문도 소유자가 안전하게 복구할 수 있다. */
@@ -286,7 +288,7 @@ export async function recoverCheckout(userId: string, orderId: string): Promise<
     if (synced?.changed || synced?.alreadyCancelled) {
       throw new CheckoutError('ORDER_CANCELLED', '결제가 취소(환불)되어 구매 권리가 회수된 주문이에요.', 409);
     }
-    return { orderId, alreadyPaid: true, credits: snapshot.balance, kind: snapshot.kind, ...(snapshot.packId ? { packId: snapshot.packId } : {}) };
+    return { orderId, alreadyPaid: true, credits: snapshot.balance, kind: snapshot.kind, amount: snapshot.amount, ...(snapshot.packId ? { packId: snapshot.packId } : {}) };
   }
   if (snapshot.status !== 'PENDING') {
     throw new CheckoutError('ORDER_UNAVAILABLE', '복구할 수 없는 주문 상태입니다. 고객센터에 문의해 주세요.');

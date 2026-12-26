@@ -40,6 +40,14 @@ export interface TrialLimits {
   prepsPerUserDay: number;
   /** IP 1곳 하루 사진 특징 재확인 횟수 */
   prepsPerIpDay: number;
+  /** 전체 방문자 하루 사진 특징 재확인 횟수 — 게스트 세션·IP 회전으로도 넘을 수 없는 전역 원가 상한 */
+  prepsPerDay: number;
+  /** 전체 방문자 한 달 사진 특징 재확인 횟수 */
+  prepsPerMonth: number;
+  /** 체험 밖(관리자·플레이 구매·완성권 이행) 요청의 하루 사진 재확인 횟수 — 무료 트래픽과 분리한 예산 */
+  prepsPaidPerDay: number;
+  /** 체험 밖 요청의 한 달 사진 재확인 횟수 */
+  prepsPaidPerMonth: number;
 }
 
 function envInt(name: string, fallback: number, min: number, max: number): number {
@@ -69,6 +77,14 @@ export function trialLimits(): TrialLimits {
     previewPacksPerIpDay: envInt('TRIAL_PREVIEW_PACKS_PER_IP_DAY', 2, 1, 4),
     prepsPerUserDay: envInt('TRIAL_PREPS_PER_USER_DAY', 4, 1, 20),
     prepsPerIpDay: envInt('TRIAL_PREPS_PER_IP_DAY', 8, 1, 40),
+    // 12/24~25 gemini 3.8 flash 텍스트 토큰 폭증(일 4,900만 토큰) 대응 — 사진 재확인은 요청당 Gemini 호출 2회(+재시도)라
+    // 사용자·IP 상한만으로는 세션·IP 회전에 뚫린다. 전역 하루·월 상한을 둠으로 최대 원가를 묶는다.
+    prepsPerDay: envInt('TRIAL_PREPS_PER_DAY', 300, 1, 2000),
+    prepsPerMonth: envInt('TRIAL_PREPS_PER_MONTH', 3000, 1, 30000),
+    // 유료 이행·관리자 작업은 무료 체험과 다른 예산(prep:paid)을 쓴다 — 무료 트래픽이 상한을 써도
+    // 결제 고객의 사진 재확인을 막지 않기 위해서다.
+    prepsPaidPerDay: envInt('TRIAL_PREPS_PAID_PER_DAY', 600, 1, 5000),
+    prepsPaidPerMonth: envInt('TRIAL_PREPS_PAID_PER_MONTH', 6000, 1, 60000),
   };
 }
 
@@ -248,9 +264,18 @@ export async function trialPreviewPackAllowed(subject: TrialSubject): Promise<bo
   return status.enabled && status.previewPacksLeft > 0 && status.imagesLeftToday >= PREVIEW_FREE_CUTS;
 }
 
+function prepGlobalCounters(limits: TrialLimits, day: string, month: string, paid = false): Counter[] {
+  const prefix = paid ? 'prep:paid' : 'prep:all';
+  return [
+    { bucket: `${prefix}:${day}`, limit: paid ? limits.prepsPaidPerDay : limits.prepsPerDay, scope: 'prep' },
+    { bucket: `${prefix}:${month}`, limit: paid ? limits.prepsPaidPerMonth : limits.prepsPerMonth, scope: 'prep' },
+  ];
+}
+
 /**
  * 사진 특징 재확인(AI 비전 1회)은 이미지 1장보다 싸지만, 반복 호출로 원가를 만들 수 있다.
  *  · 체험 사용자에게만 사용자·IP 하루 상한을 둔다 (일반 사용자는 기존 속도 제한만).
+ *  · 체험 요청은 전역 하루·월 상한(prep:all)을 함께 소비한다.
  */
 export async function consumeTrialPrep(subject: TrialSubject): Promise<void> {
   const limits = trialLimits();
@@ -259,7 +284,22 @@ export async function consumeTrialPrep(subject: TrialSubject): Promise<void> {
   const counters: Counter[] = [
     { bucket: `prep:user:${subject.userId}:${day}`, limit: limits.prepsPerUserDay, scope: 'prep' },
     { bucket: `prep:ip:${subject.ipHash}:${day}`, limit: limits.prepsPerIpDay, scope: 'prep' },
+    ...prepGlobalCounters(limits, day, month, false),
   ];
+  await withDB((db) => { applyCounters(db, counters, day, month); });
+}
+
+/**
+ * 체험 밖 요청(관리자·플레이 구매·완성권 이행)의 전역 사진 재확인 예산만 소비한다.
+ *  · 무료 체험 예산(prep:all)과 분리된 prep:paid 카운터를 써서, 무료 트래픽이 상한을 소진해도
+ *    결제 고객의 사진 재확인은 막히지 않는다.
+ *  · 체험 요청은 consumeTrialPrep 이 prep:all 까지 같이 소비하므로 여기서 또 세지 않는다.
+ */
+export async function consumeGlobalPrepBudget(): Promise<void> {
+  const limits = trialLimits();
+  const day = dayKey();
+  const month = monthOf(day);
+  const counters = prepGlobalCounters(limits, day, month, true);
   await withDB((db) => { applyCounters(db, counters, day, month); });
 }
 
