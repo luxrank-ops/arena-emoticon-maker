@@ -117,6 +117,28 @@ check('사진 재확인 3회째는 TRIAL_LIMIT', (prepBlocked as { code?: string
 check('차단 사유 = prep', (prepBlocked as { scope?: string })?.scope === 'prep');
 process.env.TRIAL_PREPS_PER_USER_DAY = '4';
 
+console.log('\n[3c] 전역 사진 재확인 상한 — 세션·IP 를 바꿔도 하루 총량을 넘지 못한다');
+const kstDay = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+const globalPrepsUsed = async () => withDB((db) => (Array.isArray(db.trialUsage) ? (db.trialUsage.find((row) => row.bucket === `prep:all:${kstDay}`)?.count ?? 0) : 0));
+const usedBefore = await globalPrepsUsed();
+const defaultPreps = trial.trialLimits();
+process.env.TRIAL_PREPS_PER_DAY = String(usedBefore + 1);
+process.env.TRIAL_PREPS_PER_USER_DAY = '20';
+process.env.TRIAL_PREPS_PER_IP_DAY = '20';
+await trial.consumeTrialPrep({ userId: 'guest_gp_1', ipHash: 'ip-gp-1' });
+let globalPrepBlocked: unknown = null;
+try { await trial.consumeTrialPrep({ userId: 'guest_gp_2', ipHash: 'ip-gp-2' }); } catch (e) { globalPrepBlocked = e; }
+check('전역 사진 재확인 상한 도달 시 TRIAL_LIMIT', (globalPrepBlocked as { code?: string })?.code === 'TRIAL_LIMIT', JSON.stringify(globalPrepBlocked));
+check('전역 상한 차단 사유 = prep', (globalPrepBlocked as { scope?: string })?.scope === 'prep');
+check('전역 카운터가 상한과 같다', (await globalPrepsUsed()) === usedBefore + 1);
+let fullBudgetBlocked: unknown = null;
+try { await trial.consumeGlobalPrepBudget(); } catch (e) { fullBudgetBlocked = e; }
+check('체험 밖 요청(관리자·플레이)도 전역 예산을 소비하고 상한에서 막힌다', (fullBudgetBlocked as { code?: string })?.code === 'TRIAL_LIMIT' && (fullBudgetBlocked as { scope?: string })?.scope === 'prep');
+check('기본 전역 사진 재확인 상한 — 하루 300 · 월 3,000', defaultPreps.prepsPerDay === 300 && defaultPreps.prepsPerMonth === 3000);
+process.env.TRIAL_PREPS_PER_DAY = '300';
+process.env.TRIAL_PREPS_PER_USER_DAY = '4';
+process.env.TRIAL_PREPS_PER_IP_DAY = '8';
+
 console.log('\n[4] IP 하루 상한 — 다른 세션(새 쿠키)으로 우회해도 같은 IP 면 막힌다');
 process.env.TRIAL_IMAGES_PER_IP_DAY = '4';
 let ipBlocked: unknown = null;
@@ -188,6 +210,7 @@ const sheets = read('src/app/api/sheets/route.ts');
 check('시안은 체험에서 1장만', /access === 'trial' \? 1 : 3/.test(sheets));
 check('시안도 체험 스타일 제한', sheets.includes('trialToneAllowed(body.tone)'));
 check('사진 재확인도 체험 상한을 소비', read('src/app/api/face/consistency/route.ts').includes('consumeTrialPrep'));
+check('사진 재확인 전역 상한 함수가 라우트에 배선됨', read('src/app/api/face/consistency/route.ts').includes('consumeGlobalPrepBudget'));
 check('시트 화면이 체험 상태를 내려줌', read('src/app/studio/sheet/[id]/page.tsx').includes('trialStatusFor'));
 check('시트 선택 화면에 12컷 미리보기 패널', read('src/components/studio/SheetPicker.tsx').includes('createPreview'));
 check('미리보기 팩은 12컷 고정', read('src/components/studio/SheetPicker.tsx').includes('PREVIEW_PACK_SIZE'));
@@ -207,6 +230,7 @@ const cf = read('cloudflare.config.ts');
 check('Worker 변수에 체험 개방 스위치', /TRIAL_FREE_ENABLED:\s*bindings\.text\("1"\)/.test(cf));
 check('Worker 변수에 계정당 생애 1팩 상한', /TRIAL_PREVIEW_PACKS_PER_USER:\s*bindings\.text\("1"\)/.test(cf));
 check('Worker 변수에 IP 보조 상한 유지', /TRIAL_PREVIEW_PACKS_PER_IP_DAY:\s*bindings\.text\("2"\)/.test(cf));
+check('Worker 변수에 사진 재확인 전역 하루·월 상한', /TRIAL_PREPS_PER_DAY:\s*bindings\.text\("300"\)/.test(cf) && /TRIAL_PREPS_PER_MONTH:\s*bindings\.text\("3000"\)/.test(cf));
 check('일일 팩 상한 변수는 제거됨', !cf.includes('TRIAL_PREVIEW_PACKS_PER_USER_DAY'));
 check('원가 보호 플래그(관리자 전용)는 그대로 1', /GENERATION_ADMIN_ONLY:\s*bindings\.text\("1"\)/.test(cf));
 check('결제 가드는 건드리지 않음 (PLAY_BILLING_ENABLED=0)', /PLAY_BILLING_ENABLED:\s*bindings\.text\("0"\)/.test(cf));

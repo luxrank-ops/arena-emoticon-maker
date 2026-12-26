@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { aiAccess, bypassesRateLimit, effectivePlan, isUnlimited, AI_ADMIN_ONLY_MESSAGE } from '@/lib/admin-access';
-import { consumeTrialPrep, trialIpHash } from '@/lib/free-trial';
+import { consumeGlobalPrepBudget, consumeTrialPrep, trialIpHash } from '@/lib/free-trial';
 import { consumeLegacySetup } from '@/lib/legacy-generation';
 import { withDB, withPaymentDB } from '@/lib/store';
 import { z } from 'zod';
@@ -51,7 +51,9 @@ export async function POST(req: Request) {
     if (legacySetup) await consumeLegacySetup(user.id);
     if (access === 'blocked' && fulfillment !== 'allowed' && !legacySetup) return fail('AI_ADMIN_ONLY', AI_ADMIN_ONLY_MESSAGE, 403);
     // 무료 체험은 사진 재확인도 하루 상한을 둔다 (반복 호출로 원가를 만들지 못하게).
+    // 그 밖의 요청(관리자·검증된 플레이 구매·기존 크레딧·구매 팩 이행)도 전역 하루·월 상한은 함께 소비한다.
     if (access === 'trial' && fulfillment !== 'allowed' && !legacySetup) await consumeTrialPrep({ userId: user.id, ipHash: trialIpHash(req) });
+    else await consumeGlobalPrepBudget();
     const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(photo)!;
     const playUsage = await consumePlayGeneration(user);
     const { guidance, method } = await prepareWithFallback({ mimeType: match[1], base64: match[2] }, subjectKind);
