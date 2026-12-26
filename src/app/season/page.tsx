@@ -119,6 +119,12 @@ function PackCard({
               : t(`${view.openLabel} 오픈 예정`, `Opens ${view.openLabelEn}`)}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 backdrop-blur">
+            <CalendarClock className="h-3 w-3" aria-hidden="true" />
+            {open
+              ? t(`${view.closeLabel}까지`, `Until ${view.closeLabelEn}`)
+              : t(`${view.openLabel} 오픈 · ${view.closeLabel}까지`, `Opens ${view.openLabelEn} · until ${view.closeLabelEn}`)}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 backdrop-blur">
             <Tag className="h-3 w-3" aria-hidden="true" />
             {locale === 'en' ? pack.priceLabelEn : pack.priceLabel}
           </span>
