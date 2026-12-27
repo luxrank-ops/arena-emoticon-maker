@@ -44,6 +44,9 @@ export interface SeasonPackView {
   openLabelEn: string;
   teaseLabel: string;
   teaseLabelEn: string;
+  /** 판매 마지막 날 표시 (예: '1월 6일' — closeAt 1/7 00:00 의 하루 전) */
+  closeLabel: string;
+  closeLabelEn: string;
 }
 
 export const SEASON_PREVIEW_VALUE = 'season';
@@ -126,6 +129,8 @@ export function seasonViewAt(pack: SeasonPack, nowMs: number, preview = false): 
     openLabelEn: seasonDateLabel(pack.openAt, 'en'),
     teaseLabel: seasonDateLabel(pack.teaseAt, 'ko'),
     teaseLabelEn: seasonDateLabel(pack.teaseAt, 'en'),
+    closeLabel: seasonDateLabel(new Date(Math.max(0, seasonMs(pack.closeAt) - 1)).toISOString(), 'ko'),
+    closeLabelEn: seasonDateLabel(new Date(Math.max(0, seasonMs(pack.closeAt) - 1)).toISOString(), 'en'),
   };
 }
 

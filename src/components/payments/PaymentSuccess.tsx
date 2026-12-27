@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { track } from '@/lib/analytics';
+import { browserPurchaseStorage, confirmPaymentAndReport } from '@/lib/purchase-tracking';
 
 type Payload = { orderId: string; mode: 'portone' } | { orderId: string; mode?: 'toss'; paymentKey: string; amount: number };
 const KEY = 'emotime:pending-payment';
@@ -14,28 +15,23 @@ export function PaymentSuccess() {
   const [nextHref, setNextHref] = useState<string | null>(null);
   const confirm = useCallback(async (data: Payload) => {
     setState('loading'); setMessage('결제 승인을 확인하고 있어요.');
-    try {
-      // 포트원 모바일 복귀 값의 금액/성공 여부는 신뢰하지 않는다. 서버가 보관한 결제 식별자로 재조회한다.
-      const res = await fetch(data.mode === 'portone' ? '/api/checkout/recover' : '/api/checkout/confirm', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data.mode === 'portone' ? { orderId: data.orderId } : data),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || '결제를 확인하지 못했어요.');
-      try { sessionStorage.removeItem(KEY); } catch { /* Payment has completed even if storage is unavailable. */ }
-      if (json.kind === 'unlock' && json.packId) setUnlockedPackId(json.packId);
-      else if (json.kind === 'ready') setNextHref('/shop/original#download');
-      else if (json.kind === 'unlock') setNextHref('/billing');
-      if (!json.alreadyPaid && data.mode !== 'portone') track('purchase', { value: data.amount, currency: 'KRW', kind: String(json.kind ?? '') });
-      setState('success');
-      setMessage(json.kind === 'ready'
-        ? '승인이 확인되었습니다. 오리지널 12컷을 투명 PNG·ZIP으로 바로 저장할 수 있어요.'
-        : json.kind === 'unlock' && !json.packId
-        ? '승인이 확인되어 12컷 팩 1개 완성권이 계정에 기록되었습니다. 같은 유형으로 무료 미리보기 팩을 만든 뒤 팩 화면에서 완성권을 적용해 주세요(결제일로부터 1년 내 1회).'
-        : json.kind === 'unlock'
-        ? '승인이 확인되어 지정한 12컷 팩이 열렸습니다. 팩 화면에서 고화질 완성을 진행하고 PNG·ZIP으로 저장해 주세요.'
-        : '기존 주문의 결제 승인과 상품 제공을 확인했습니다. 구매 내역에서 확인해 주세요.');
-    } catch (e) { setState('error'); setMessage((e as Error).message || '결제를 확인하지 못했어요.'); }
+    // 포트원 복귀(recover)·토스 승인(confirm) 모두 서버 확인이 성공하면 alreadyPaid 여부와 무관하게
+    // orderId 기준으로 purchase 를 딱 1회만 보낸다(실패·취소 응답은 기록하지 않는다).
+    const outcome = await confirmPaymentAndReport(data, { storage: browserPurchaseStorage(), track });
+    if (!outcome.ok) { setState('error'); setMessage(outcome.error); return; }
+    const json = outcome.result;
+    try { sessionStorage.removeItem(KEY); } catch { /* Payment has completed even if storage is unavailable. */ }
+    if (json.kind === 'unlock' && json.packId) setUnlockedPackId(json.packId);
+    else if (json.kind === 'ready') setNextHref('/shop/original#download');
+    else if (json.kind === 'unlock') setNextHref('/billing');
+    setState('success');
+    setMessage(json.kind === 'ready'
+      ? '승인이 확인되었습니다. 오리지널 12컷을 투명 PNG·ZIP으로 바로 저장할 수 있어요.'
+      : json.kind === 'unlock' && !json.packId
+      ? '승인이 확인되어 12컷 팩 1개 완성권이 계정에 기록되었습니다. 같은 유형으로 무료 미리보기 팩을 만든 뒤 팩 화면에서 완성권을 적용해 주세요(결제일로부터 1년 내 1회).'
+      : json.kind === 'unlock'
+      ? '승인이 확인되어 지정한 12컷 팩이 열렸습니다. 팩 화면에서 고화질 완성을 진행하고 PNG·ZIP으로 저장해 주세요.'
+      : '기존 주문의 결제 승인과 상품 제공을 확인했습니다. 구매 내역에서 확인해 주세요.');
   }, []);
   useEffect(() => {
     if (started.current) return;
