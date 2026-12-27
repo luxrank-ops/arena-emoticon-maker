@@ -20,6 +20,14 @@ import type { FrameView, Pack, Plan } from '@/lib/types';
 import { localizedPath, tr, type Locale } from '@/lib/i18n/locale';
 import { shareKakaoFeed } from '@/lib/kakao-share';
 import { CheckoutButton } from '@/components/payments/CheckoutButton';
+import { track } from '@/lib/analytics';
+import {
+  PAYWALL_SURFACE,
+  free4CompleteEventProps,
+  paywallViewEventProps,
+  shouldTrackFree4Complete,
+  shouldTrackPaywallView,
+} from '@/lib/paywall-analytics';
 import { ApplyPassButton } from '@/components/payments/ApplyPassButton';
 import type { PackExportState } from '@/lib/packs';
 import { packDisplayTitle } from '@/lib/pack-title';
@@ -102,11 +110,16 @@ export function PackViewer({
   /** 아직 결제 전인 미리보기 팩 — 잠금 컷은 AI 생성을 요청하지 않는다(원가 방어). */
   const previewLocked = locked && !!initialPack.preview;
   const lockWatermark = initialPack.preview?.watermark ?? PREVIEW_WATERMARK;
+  /** 잠금 해제 결제 SKU — paywall_view 계측과 결제 버튼이 같은 값을 쓴다. */
+  const unlockSku = exportState?.unlockSku ?? 'pack-unlock-single';
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const previewBatchRef = useRef(false);
   const finalBatchRef = useRef(false);
+  /** 전환 계측 1회 가드 — StrictMode·리렌더에서도 paywall·free4 이벤트가 중복되지 않게 */
+  const paywallViewTrackedRef = useRef(false);
+  const free4CompleteTrackedRef = useRef(false);
   const [finalErrors, setFinalErrors] = useState<Record<string, string>>({});
   const duoScope = `duo:${initialPack.id}` as const;
   const closeSheet = useCallback(() => { setSelectedId(null); setShareLink(null); }, []);
@@ -239,6 +252,22 @@ export function PackViewer({
   const displayTotal = previewLocked ? previewTotal : total;
   const displayDone = previewLocked ? previewReady >= previewTotal : done;
   const selectedFrame = visible.find((frame) => frame.id === selectedId && frame.ready) ?? null;
+
+  // 전환 퍼널 계측 (키링 1125 초안 · 뮤즈1 퍼널 정의)
+  //  · free4_complete — 무료 4컷 미리보기가 다 그려진 순간 1회
+  //  · paywall_view — 잠금 블록(#unlock)이 화면에 나타날 때 1회(sku)
+  //  · paywall_click — 잠금 블록 CheckoutButton 이 surface:'pack_paywall' 로 기존 checkout_click 에 싣는다
+  useEffect(() => {
+    if (!shouldTrackFree4Complete({ previewLocked, previewReady, previewTotal, alreadyTracked: free4CompleteTrackedRef.current })) return;
+    free4CompleteTrackedRef.current = true;
+    track('free4_complete', free4CompleteEventProps(previewTotal, unlockSku));
+  }, [previewLocked, previewReady, previewTotal, unlockSku]);
+
+  useEffect(() => {
+    if (!shouldTrackPaywallView({ locked, alreadyTracked: paywallViewTrackedRef.current })) return;
+    paywallViewTrackedRef.current = true;
+    track('paywall_view', paywallViewEventProps(unlockSku));
+  }, [locked, unlockSku]);
 
   async function downloadOne(f: FrameView) {
     if (locked || (initialPack.preview && !f.finalizedAt)) { setSheetNotice(t('이 컷의 고화질 완성이 끝나면 저장할 수 있어요.', 'Save this cut after full-quality completion.')); return; }
@@ -561,8 +590,9 @@ export function PackViewer({
             ) : null}
             <div className="mt-4">
               <CheckoutButton
-                sku={exportState?.unlockSku ?? 'pack-unlock-single'}
+                sku={unlockSku}
                 packId={initialPack.id}
+                surface={PAYWALL_SURFACE}
                 disabled={!checkoutReady || !displayDone || total !== 12}
                 label={checkoutReady && displayDone && total === 12
                   ? t(`${(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}원으로 잠금 해제`, `Unlock for ₩${(exportState?.unlockPrice ?? 5900).toLocaleString('en-US')}`)
