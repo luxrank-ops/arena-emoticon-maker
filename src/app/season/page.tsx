@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, CalendarClock, Lock, Sparkles, Tag } from 'lucide-react';
 import { SeasonPropArt } from '@/components/season/SeasonPropArt';
 import { SeasonCountdownClock } from '@/components/season/SeasonCountdownClock';
+import { SeasonPageViewTracker } from '@/components/season/SeasonPageViewTracker';
 import { getLocale } from '@/lib/i18n/server';
 import { localizedPath, tr } from '@/lib/i18n/locale';
 import { getCurrentUser } from '@/lib/session';
@@ -287,6 +288,11 @@ export default async function SeasonPage({
 
   return (
     <div className="pb-16">
+      {/* season_view — 페이지 마운트 1회 (뮤즈1 1146 안) */}
+      <SeasonPageViewTracker
+        views={views.map((view) => ({ id: view.pack.id, stage: view.stage }))}
+        locale={locale}
+      />
       <section className="relative isolate overflow-hidden">
         <div aria-hidden="true" className="mesh-hero pointer-events-none absolute inset-0 -z-10" />
         <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 -z-10" />
