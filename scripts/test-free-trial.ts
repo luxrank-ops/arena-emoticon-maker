@@ -143,7 +143,8 @@ await trial.consumeGlobalPrepBudget();
 let paidCapBlocked: unknown = null;
 try { await trial.consumeGlobalPrepBudget(); } catch (e) { paidCapBlocked = e; }
 check('체험 밖 예산도 자체 하루 상한에서 TRIAL_LIMIT', (paidCapBlocked as { code?: string })?.code === 'TRIAL_LIMIT' && (paidCapBlocked as { scope?: string })?.scope === 'prep', JSON.stringify(paidCapBlocked));
-check('기본 전역 사진 재확인 상한 — 무료 하루 300·월 3,000 / 체험 밖 하루 600·월 6,000', defaultPreps.prepsPerDay === 300 && defaultPreps.prepsPerMonth === 3000 && defaultPreps.prepsPaidPerDay === 600 && defaultPreps.prepsPaidPerMonth === 6000);
+check('기본 전역 사진 재확인 상한 — 무료 하루 300·월 9,300 / 체험 밖 하루 600·월 6,000', defaultPreps.prepsPerDay === 300 && defaultPreps.prepsPerMonth === 9300 && defaultPreps.prepsPaidPerDay === 600 && defaultPreps.prepsPaidPerMonth === 6000);
+check('무료 월 상한 9,300 = 하루 300 × 31일 정합', defaultPreps.prepsPerMonth === defaultPreps.prepsPerDay * 31);
 process.env.TRIAL_PREPS_PER_DAY = '300';
 process.env.TRIAL_PREPS_PAID_PER_DAY = '600';
 process.env.TRIAL_PREPS_PER_USER_DAY = '4';
@@ -240,7 +241,7 @@ const cf = read('cloudflare.config.ts');
 check('Worker 변수에 체험 개방 스위치', /TRIAL_FREE_ENABLED:\s*bindings\.text\("1"\)/.test(cf));
 check('Worker 변수에 계정당 생애 1팩 상한', /TRIAL_PREVIEW_PACKS_PER_USER:\s*bindings\.text\("1"\)/.test(cf));
 check('Worker 변수에 IP 보조 상한 유지', /TRIAL_PREVIEW_PACKS_PER_IP_DAY:\s*bindings\.text\("2"\)/.test(cf));
-check('Worker 변수에 사진 재확인 전역 하루·월 상한', /TRIAL_PREPS_PER_DAY:\s*bindings\.text\("300"\)/.test(cf) && /TRIAL_PREPS_PER_MONTH:\s*bindings\.text\("3000"\)/.test(cf));
+check('Worker 변수에 사진 재확인 전역 하루·월 상한', /TRIAL_PREPS_PER_DAY:\s*bindings\.text\("300"\)/.test(cf) && /TRIAL_PREPS_PER_MONTH:\s*bindings\.text\("9300"\)/.test(cf));
 check('Worker 변수에 체험 밖 사진 재확인 예산 분리', /TRIAL_PREPS_PAID_PER_DAY:\s*bindings\.text\("600"\)/.test(cf) && /TRIAL_PREPS_PAID_PER_MONTH:\s*bindings\.text\("6000"\)/.test(cf));
 check('일일 팩 상한 변수는 제거됨', !cf.includes('TRIAL_PREVIEW_PACKS_PER_USER_DAY'));
 check('원가 보호 플래그(관리자 전용)는 그대로 1', /GENERATION_ADMIN_ONLY:\s*bindings\.text\("1"\)/.test(cf));

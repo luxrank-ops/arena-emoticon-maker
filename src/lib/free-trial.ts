@@ -80,7 +80,8 @@ export function trialLimits(): TrialLimits {
     // 12/24~25 gemini 3.8 flash 텍스트 토큰 폭증(일 4,900만 토큰) 대응 — 사진 재확인은 요청당 Gemini 호출 2회(+재시도)라
     // 사용자·IP 상한만으로는 세션·IP 회전에 뚫린다. 전역 하루·월 상한을 둠으로 최대 원가를 묶는다.
     prepsPerDay: envInt('TRIAL_PREPS_PER_DAY', 300, 1, 2000),
-    prepsPerMonth: envInt('TRIAL_PREPS_PER_MONTH', 3000, 1, 30000),
+    // 월 9,300 = 하루 300 × 31일 — 하루 상한을 다 쓴 날이 있어도 그 달 남은 기간이 통째로 막히지 않게 정합(부이 1148).
+    prepsPerMonth: envInt('TRIAL_PREPS_PER_MONTH', 9300, 1, 30000),
     // 유료 이행·관리자 작업은 무료 체험과 다른 예산(prep:paid)을 쓴다 — 무료 트래픽이 상한을 써도
     // 결제 고객의 사진 재확인을 막지 않기 위해서다.
     prepsPaidPerDay: envInt('TRIAL_PREPS_PAID_PER_DAY', 600, 1, 5000),
