@@ -25,6 +25,9 @@ const {
   PAYWALL_SURFACE,
   checkoutClickProps,
   free4CompleteEventProps,
+  hasPaywallEventTracked,
+  markPaywallEventTracked,
+  paywallEventId,
   paywallViewEventProps,
   shouldTrackFree4Complete,
   shouldTrackPaywallView,
@@ -72,6 +75,7 @@ console.log('\n[2] season_view 발화 배선 — /season 마운트 1회 · 화�
   const setAt = tracker.indexOf('sentRef.current = true;');
   const trackAt = tracker.indexOf('seasonViewEventProps(views, locale, window.location.hash)');
   check('ref 가드 — track 보다 먼저 1회 마커를 세운다(StrictMode·리렌더 중복 방지)', refAt >= 0 && guardAt > refAt && setAt > guardAt && trackAt > setAt);
+  check('season_view 도 sessionStorage 1회 가드(새로고침·리마운트 재발화 0건) — 같은 결함 보완', tracker.includes("import { hasTrackedOnce, markTrackedOnce } from '@/lib/analytics-once'") && tracker.includes("const parts = [props.locale, props.anchor_pack];") && tracker.includes("if (hasTrackedOnce('season_view', parts)) return;") && tracker.includes("markTrackedOnce('season_view', parts);") && tracker.indexOf("if (hasTrackedOnce('season_view', parts)) return;") < tracker.indexOf("track('season_view', props);") && tracker.indexOf("markTrackedOnce('season_view', parts);") < tracker.indexOf("track('season_view', props);"));
 
   const page = read('src/app/season/page.tsx');
   check('/season 페이지가 SeasonPageViewTracker 를 렌더', page.includes("import { SeasonPageViewTracker } from '@/components/season/SeasonPageViewTracker'") && page.includes('<SeasonPageViewTracker'));
@@ -93,8 +97,10 @@ console.log('\n[3] paywall 3종 — 판정 로직(1회 가드 · 잠금 상태 �
   check('이미 보냈으면 paywall_view 중복 0', shouldTrackPaywallView({ locked: true, alreadyTracked: true }) === false);
   check('잠금이 풀리면 paywall_view 없음', shouldTrackPaywallView({ locked: false, alreadyTracked: false }) === false);
 
-  check('free4_complete 속성 = cuts·sku', JSON.stringify(free4CompleteEventProps(4, 'pack-unlock-single')) === JSON.stringify({ cuts: 4, sku: 'pack-unlock-single' }));
-  check('paywall_view 속성 = sku', JSON.stringify(paywallViewEventProps('pack-unlock-pet')) === JSON.stringify({ sku: 'pack-unlock-pet' }));
+  check('free4_complete 속성 = cuts·sku (event_id 없이 기존 모양 유지)', JSON.stringify(free4CompleteEventProps(4, 'pack-unlock-single')) === JSON.stringify({ cuts: 4, sku: 'pack-unlock-single' }));
+  check('paywall_view 속성 = sku (event_id 없이 기존 모양 유지)', JSON.stringify(paywallViewEventProps('pack-unlock-pet')) === JSON.stringify({ sku: 'pack-unlock-pet' }));
+  check('free4_complete event_id 병기 = cuts·sku·event_id', JSON.stringify(free4CompleteEventProps(4, 'pack-unlock-single', 'ev-1')) === JSON.stringify({ cuts: 4, sku: 'pack-unlock-single', event_id: 'ev-1' }));
+  check('paywall_view event_id 병기 = sku·event_id', JSON.stringify(paywallViewEventProps('pack-unlock-pet', 'ev-2')) === JSON.stringify({ sku: 'pack-unlock-pet', event_id: 'ev-2' }));
 
   check("PAYWALL_SURFACE = 'pack_paywall'", PAYWALL_SURFACE === 'pack_paywall');
   const clicked = checkoutClickProps('pack-unlock-single', 'pack_1', PAYWALL_SURFACE);
@@ -104,18 +110,95 @@ console.log('\n[3] paywall 3종 — 판정 로직(1회 가드 · 잠금 상태 �
   check('packId 만 있으면 pack 1 · surface 없음', JSON.stringify(checkoutClickProps('credit-10', 'pack_2')) === JSON.stringify({ sku: 'credit-10', pack: '1' }));
 }
 
+console.log('\n[3-1] GA4 1회 가드 — sessionStorage(팩 id·sku 키) + event_id (새로고침·리마운트 재발화 0건)');
+{
+  const memoryStorage = () => {
+    const map = new Map<string, string>();
+    return {
+      getItem: (key: string) => (map.has(key) ? map.get(key)! : null),
+      setItem: (key: string, value: string) => { map.set(key, value); },
+    };
+  };
+  const storage = memoryStorage();
+  const pack = 'pack-1';
+  const sku = 'pack-unlock-single';
+
+  check('처음엔 미전송', hasPaywallEventTracked('free4_complete', pack, sku, storage) === false);
+  check('처음엔 paywall_view 도 미전송', hasPaywallEventTracked('paywall_view', pack, sku, storage) === false);
+
+  markPaywallEventTracked('free4_complete', pack, sku, storage);
+  check('보낸 뒤에는 전송 완료로 기억', hasPaywallEventTracked('free4_complete', pack, sku, storage) === true);
+  // 새로고침·리마운트 = ref 초기화 후 같은 sessionStorage 로 다시 확인하는 상황
+  check('새로고침·리마운트(같은 팩·sku) → 재발화 차단', hasPaywallEventTracked('free4_complete', pack, sku, storage) === true);
+  check('paywall_view 는 별도 이벤트 키라 영향 없음', hasPaywallEventTracked('paywall_view', pack, sku, storage) === false);
+  markPaywallEventTracked('paywall_view', pack, sku, storage);
+  check('paywall_view 1회 후에도 세션 동안 유지', hasPaywallEventTracked('paywall_view', pack, sku, storage) === true);
+
+  check('서로 다른 팩 ID 는 정상 발화(미전송)', hasPaywallEventTracked('free4_complete', 'pack-2', sku, storage) === false);
+  check('서로 다른 SKU 는 정상 발화(미전송)', hasPaywallEventTracked('paywall_view', pack, 'pack-unlock-pet', storage) === false);
+  markPaywallEventTracked('free4_complete', 'pack-2', sku, storage);
+  check('다른 팩을 보낸 뒤에도 pack-1 이력은 그대로', hasPaywallEventTracked('free4_complete', pack, sku, storage) === true && hasPaywallEventTracked('free4_complete', 'pack-2', sku, storage) === true);
+
+  const id1 = paywallEventId('free4_complete', pack, sku, storage);
+  const id2 = paywallEventId('free4_complete', pack, sku, storage);
+  const idOtherPack = paywallEventId('free4_complete', 'pack-2', sku, storage);
+  const idOtherEvent = paywallEventId('paywall_view', pack, sku, storage);
+  check('event_id 접두 = 이벤트:팩:sku', id1.startsWith('free4_complete:pack-1:pack-unlock-single:'));
+  check('같은 탭 세션·같은 팩은 event_id 가 같다(새로고침 후에도 동일)', id1 === id2 && id1.length > 30);
+  check('다른 팩·다른 이벤트는 event_id 가 다르다', id1 !== idOtherPack && id1 !== idOtherEvent);
+
+  // sessionStorage 가 막힌 환경(접근 시 예외) — 크래시 없이 동작해야 한다
+  const throwing = {
+    getItem: (_key: string): string | null => { throw new Error('storage blocked'); },
+    setItem: (_key: string, _value: string): void => { throw new Error('storage blocked'); },
+  };
+  let crashed = false;
+  try {
+    const before = hasPaywallEventTracked('paywall_view', pack, sku, throwing);
+    markPaywallEventTracked('paywall_view', pack, sku, throwing);
+    const eventId = paywallEventId('paywall_view', pack, sku, throwing);
+    check('저장소 차단 시 미전송으로 간주(크래시 없음)', before === false);
+    check('저장소 차단 시에도 event_id 문자열을 돌려준다', typeof eventId === 'string' && eventId.startsWith('paywall_view:pack-1:pack-unlock-single:'));
+  } catch {
+    crashed = true;
+  }
+  check('sessionStorage 예외 시 크래시 없음', crashed === false);
+
+  let nullCrashed = false;
+  try {
+    check('저장소 없음(null) → 미전송', hasPaywallEventTracked('free4_complete', pack, sku, null) === false);
+    markPaywallEventTracked('free4_complete', pack, sku, null);
+    check('저장소 없음(null) → event_id 는 여전히 문자열', paywallEventId('free4_complete', pack, sku, null).startsWith('free4_complete:pack-1:pack-unlock-single:'));
+  } catch {
+    nullCrashed = true;
+  }
+  check('저장소 null 도 크래시 없음', nullCrashed === false);
+
+  const once = await import('../src/lib/analytics-once');
+  check('analytics-once 키 접두 = emotihak:tracked:v1:', once.trackedOnceKey('paywall_view', ['p', 's']) === 'emotihak:tracked:v1:paywall_view:p:s');
+  check('analytics-once — 서버(브라우저 없음)에서는 저장소 null → 미전송', once.hasTrackedOnce('scope', ['a']) === false);
+  const empty = memoryStorage();
+  check('attemptIdOnce — 같은 저장소에서 동일 id(재시도해도 event_id 안정)', once.attemptIdOnce('paywall', ['p', 's'], empty) === once.attemptIdOnce('paywall', ['p', 's'], empty));
+  check('attemptIdOnce — 다른 대상은 다른 id', once.attemptIdOnce('paywall', ['p', 's'], empty) !== once.attemptIdOnce('paywall', ['p2', 's'], empty));
+}
+
 console.log('\n[4] paywall 3종 발화 배선 — PackViewer · CheckoutButton');
 {
   const viewer = read('src/components/studio/PackViewer.tsx');
   check("PackViewer 가 기존 track() 를 쓴다", viewer.includes("import { track } from '@/lib/analytics'"));
   check('순수 판정·속성 헬퍼를 import', viewer.includes("from '@/lib/paywall-analytics'") && viewer.includes('shouldTrackFree4Complete') && viewer.includes('shouldTrackPaywallView') && viewer.includes('free4CompleteEventProps') && viewer.includes('paywallViewEventProps') && viewer.includes('PAYWALL_SURFACE'));
-  check("free4_complete — previewLocked && previewReady >= previewTotal 조건 헬퍼로 1회", viewer.includes('shouldTrackFree4Complete({ previewLocked, previewReady, previewTotal, alreadyTracked: free4CompleteTrackedRef.current })') && viewer.includes("track('free4_complete', free4CompleteEventProps(previewTotal, unlockSku))"));
-  check("paywall_view — 잠금 상태에서 sku 로 1회", viewer.includes('shouldTrackPaywallView({ locked, alreadyTracked: paywallViewTrackedRef.current })') && viewer.includes("track('paywall_view', paywallViewEventProps(unlockSku))"));
+  check("free4_complete — 조건 헬퍼로 1회 · ref + sessionStorage(팩 id·sku) 가드", viewer.includes('shouldTrackFree4Complete({ previewLocked, previewReady, previewTotal, alreadyTracked })') && viewer.includes("hasPaywallEventTracked('free4_complete', packId, unlockSku)") && viewer.includes("markPaywallEventTracked('free4_complete', packId, unlockSku)") && viewer.includes("track('free4_complete', free4CompleteEventProps(previewTotal, unlockSku, paywallEventId('free4_complete', packId, unlockSku)))"));
+  check("paywall_view — 잠금 상태에서 sku 로 1회 · ref + sessionStorage 가드", viewer.includes('shouldTrackPaywallView({ locked, alreadyTracked })') && viewer.includes("hasPaywallEventTracked('paywall_view', packId, unlockSku)") && viewer.includes("markPaywallEventTracked('paywall_view', packId, unlockSku)") && viewer.includes("track('paywall_view', paywallViewEventProps(unlockSku, paywallEventId('paywall_view', packId, unlockSku)))"));
+  check('1회 키에 쓰는 packId = initialPack.id', viewer.includes('const packId = initialPack.id;'));
   const freeRefAt = viewer.indexOf('free4CompleteTrackedRef.current = true;');
+  const freeMarkAt = viewer.indexOf("markPaywallEventTracked('free4_complete'");
   const freeTrackAt = viewer.indexOf("track('free4_complete'");
   const pwRefAt = viewer.indexOf('paywallViewTrackedRef.current = true;');
+  const pwMarkAt = viewer.indexOf("markPaywallEventTracked('paywall_view'");
   const pwTrackAt = viewer.indexOf("track('paywall_view'");
-  check('1회 마커를 track 보다 먼저 세운다(free4·paywall 둘 다)', freeRefAt >= 0 && freeTrackAt > freeRefAt && pwRefAt >= 0 && pwTrackAt > pwRefAt);
+  check('1회 마커(ref·sessionStorage)를 track 보다 먼저 세운다(free4·paywall 둘 다)', freeRefAt >= 0 && freeMarkAt > freeRefAt && freeTrackAt > freeMarkAt && pwRefAt >= 0 && pwMarkAt > pwRefAt && pwTrackAt > pwMarkAt);
+  check('가드 확인(sessionStorage)이 ref 다음·track 앞에 온다', viewer.indexOf("hasPaywallEventTracked('free4_complete', packId, unlockSku)") > viewer.indexOf('const alreadyTracked = free4CompleteTrackedRef.current') && viewer.indexOf("hasPaywallEventTracked('free4_complete', packId, unlockSku)") < freeTrackAt && viewer.indexOf("hasPaywallEventTracked('paywall_view', packId, unlockSku)") > viewer.indexOf('const alreadyTracked = paywallViewTrackedRef.current') && viewer.indexOf("hasPaywallEventTracked('paywall_view', packId, unlockSku)") < pwTrackAt);
+  check('effect 의존성에 packId 포함', viewer.includes('[packId, previewLocked, previewReady, previewTotal, unlockSku]') && viewer.includes('[packId, locked, unlockSku]'));
   check('새 이벤트 이름 paywall_click 을 따로 만들지 않는다(기존 checkout_click 재사용)', !viewer.includes("track('paywall_click'"));
   const unlockStart = viewer.indexOf('id="unlock"');
   const unlockEnd = viewer.indexOf('</section>', unlockStart);

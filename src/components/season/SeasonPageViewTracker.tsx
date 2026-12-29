@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { track } from '@/lib/analytics';
+import { hasTrackedOnce, markTrackedOnce } from '@/lib/analytics-once';
 import { seasonViewEventProps, type SeasonViewEntry } from '@/lib/season-analytics';
 
 // ─────────────────────────────────────────────────────────────
@@ -25,6 +26,10 @@ export function SeasonPageViewTracker({
     if (sentRef.current) return;
     sentRef.current = true;
     const props = seasonViewEventProps(views, locale, window.location.hash);
+    // 새로고침·리마운트로 ref 가 초기화돼도 같은 탭 세션·같은 화면(locale·앵커)은 다시 세지 않는다.
+    const parts = [props.locale, props.anchor_pack];
+    if (hasTrackedOnce('season_view', parts)) return;
+    markTrackedOnce('season_view', parts);
     track('season_view', props);
   }, [views, locale]);
 

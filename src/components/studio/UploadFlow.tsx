@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { analyzeSelfie, analyzePetPhoto, type FaceAnalysis } from '@/lib/face/analyze';
+import { runPhotoAnalysis } from '@/lib/studio/photo-analysis';
 import { tonesForLocale } from '@/lib/i18n/presets';
 import { presetById, presetKeyword } from '@/data/emoticon-presets-150';
 import { curationPackageById } from '@/data/curation-packages';
@@ -279,7 +280,8 @@ export function UploadFlow({
     setPhotoPreview(null);
     setFileName(file.name);
     try {
-      const result = subjectKind === 'pet' ? await analyzePetPhoto(file) : await analyzeSelfie(file);
+      // 얼굴 분석 전체 상한(30초)까지 보장 — 로드가 멎어도 await 가 끝나 finally 에서 busy 가 풀린다.
+      const result = await runPhotoAnalysis(file, subjectKind, { analyzeSelfie, analyzePetPhoto });
       track('photo_analyzed', { ok: result.ok });
       const compressed = await compressPhotoFile(file);
       setPhotoPreview(compressed);

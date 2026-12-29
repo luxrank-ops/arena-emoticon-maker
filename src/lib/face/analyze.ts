@@ -1,6 +1,7 @@
 'use client';
 
 import type { EyeShape, FaceSignature, Jawline, Palette } from '@/lib/types';
+import { createFaceLandmarkerSession, FACE_MODEL_URL, FACE_WASM_URL, type FaceLandmark } from './landmarker';
 
 // ─────────────────────────────────────────────────────────────
 // 온디바이스 셀피 분석 (브라우저 전용)
@@ -53,33 +54,25 @@ const FALLBACK: FaceAnalysis = {
   issues: [{ code: 'NO_IMAGE', label: '이미지를 읽지 못했어요', blocking: true }],
 };
 
-// MediaPipe FaceLandmarker 싱글톤 (브라우저에서만 초기화)
-let faceLandmarker: any = null;
-let landmarkerReady = false;
-let landmarkerError: string | null = null;
-
-async function ensureLandmarker(): Promise<boolean> {
-  if (landmarkerReady) return true;
-  if (landmarkerError) return false;
-  try {
+// MediaPipe FaceLandmarker 세션 (브라우저에서만 지연 초기화)
+//  · WASM 버전 고정 + 로드 20초·추론 6초 타임아웃(ai-matte.ts 와 같은 패턴).
+//  · 로드/추론이 타임아웃·실패하면 이 세션 동안 모델을 끄고 색상 기반 분석으로 폴백한다
+//    — 스피너가 무한 대기하지 않는다.
+const faceLandmarkerSession = createFaceLandmarkerSession({
+  load: async () => {
     // dynamic import: 브라우저 환경에서만 실행 (SSR 방지)
     const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
-    const vision = await FilesetResolver.forVisionTasks(
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
-    );
-    faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task` },
+    const vision = await FilesetResolver.forVisionTasks(FACE_WASM_URL);
+    return FaceLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: FACE_MODEL_URL },
       runningMode: 'IMAGE',
       numFaces: 1,
     });
-    landmarkerReady = true;
-    return true;
-  } catch (e) {
-    landmarkerError = e instanceof Error ? e.message : String(e);
-    console.warn('[MediaPipe] FaceLandmarker 초기화 실패, 색상 기반 폴백 사용:', landmarkerError);
-    return false;
-  }
-}
+  },
+  onDisable: (reason) => {
+    console.warn('[MediaPipe] FaceLandmarker 비활성화 — 이번 세션은 색상 기반 분석으로 폴백:', reason);
+  },
+});
 
 // ─────────────────────────────────────────────────────────────
 // 색상 기반 폴백 분석 (기존 로직)
@@ -331,7 +324,7 @@ function sampleShirt(data: Uint8ClampedArray, W: number, H: number) {
 // ─────────────────────────────────────────────────────────────
 
 function landmarkToSignature(
-  landmarks: any[],
+  landmarks: FaceLandmark[],
   W: number,
   H: number,
   palette: Palette,
@@ -472,59 +465,55 @@ export async function analyzeSelfie(file: File): Promise<FaceAnalysis> {
     ctx.drawImage(bitmap, 0, 0, W, H);
     const { data } = ctx.getImageData(0, 0, W, H);
 
-    // MediaPipe 랜드마크 분석 시도
-    if (await ensureLandmarker()) {
+    // MediaPipe 랜드마크 분석 시도 — 로드·추론 타임아웃/실패면 세션 동안 끄고 아래 색상 기반으로 폴백
+    const landmarks = await faceLandmarkerSession.detect(canvas);
+    if (landmarks) {
       try {
-        const results = faceLandmarker.detect(canvas);
-        if (results.faceLandmarks && results.faceLandmarks[0]) {
-          const landmarks = results.faceLandmarks[0];
+        // 피부 팔레트: 이마·양볼·턱 랜드마크 주변 색상 샘플링
+        const sampleSkin = (idx: number) => {
+          const lm = landmarks[idx];
+          const x = Math.round(lm.x * W);
+          const y = Math.round(lm.y * H);
+          const p = (y * W + x) * 4;
+          return [data[p], data[p + 1], data[p + 2]];
+        };
+        const skinPts = [10, 234, 454, 152].map(sampleSkin); // 이마, 양볼, 턱
+        const skinR = Math.round(skinPts.reduce((s, c) => s + c[0], 0) / skinPts.length);
+        const skinG = Math.round(skinPts.reduce((s, c) => s + c[1], 0) / skinPts.length);
+        const skinB = Math.round(skinPts.reduce((s, c) => s + c[2], 0) / skinPts.length);
 
-          // 피부 팔레트: 이마·양볼·턱 랜드마크 주변 색상 샘플링
-          const sampleSkin = (idx: number) => {
-            const lm = landmarks[idx];
-            const x = Math.round(lm.x * W);
-            const y = Math.round(lm.y * H);
-            const p = (y * W + x) * 4;
-            return [data[p], data[p + 1], data[p + 2]];
-          };
-          const skinPts = [10, 234, 454, 152].map(sampleSkin); // 이마, 양볼, 턱
-          const skinR = Math.round(skinPts.reduce((s, c) => s + c[0], 0) / skinPts.length);
-          const skinG = Math.round(skinPts.reduce((s, c) => s + c[1], 0) / skinPts.length);
-          const skinB = Math.round(skinPts.reduce((s, c) => s + c[2], 0) / skinPts.length);
+        const palette: Palette = {
+          skin: rgb([skinR, skinG, skinB]),
+          skinShade: rgb([skinR * 0.9, skinG * 0.84, skinB * 0.8]),
+          hair: sampleHair(data, W, H, Math.floor(landmarks[10].y * H), 0, W),
+          shirt: sampleShirt(data, W, H),
+          accent: '#FF6B5B',
+        };
 
-          const palette: Palette = {
-            skin: rgb([skinR, skinG, skinB]),
-            skinShade: rgb([skinR * 0.9, skinG * 0.84, skinB * 0.8]),
-            hair: sampleHair(data, W, H, Math.floor(landmarks[10].y * H), 0, W),
-            shirt: sampleShirt(data, W, H),
-            accent: '#FF6B5B',
-          };
+        const metrics: FaceMetrics = {
+          coverage: 1.0, // 랜드마크가 검출되면 얼굴 있음으로 간주
+          centering: clamp(Math.hypot((landmarks[1].x - 0.5) * 2, (landmarks[1].y - 0.48) * 2) * 1.2, 0, 1),
+          brightness: data.reduce((s, _, i) => (i % 4 === 0 ? s + data[i] : s), 0) / (W * H),
+          sharpness: 0, // MediaPipe 경로에서는 단순화
+          faceDetected: true,
+        };
 
-          const metrics: FaceMetrics = {
-            coverage: 1.0, // 랜드마크가 검출되면 얼굴 있음으로 간주
-            centering: clamp(Math.hypot((landmarks[1].x - 0.5) * 2, (landmarks[1].y - 0.48) * 2) * 1.2, 0, 1),
-            brightness: data.reduce((s, _, i) => (i % 4 === 0 ? s + data[i] : s), 0) / (W * H),
-            sharpness: 0, // MediaPipe 경로에서는 단순화
-            faceDetected: true,
-          };
+        const signature = landmarkToSignature(landmarks, W, H, palette, metrics);
 
-          const signature = landmarkToSignature(landmarks, W, H, palette, metrics);
+        const issues: FaceIssue[] = [];
+        if (metrics.centering > 0.42) issues.push({ code: 'OFF_CENTER', label: '얼굴이 한쪽으로 치우쳤어요', blocking: false });
+        if (metrics.brightness < 62) issues.push({ code: 'DARK', label: '사진이 어두워요. 조명을 밝게', blocking: false });
+        if (metrics.brightness > 226) issues.push({ code: 'BRIGHT', label: '사진이 너무 밝아요. 역광을 피해주세요', blocking: false });
 
-          const issues: FaceIssue[] = [];
-          if (metrics.centering > 0.42) issues.push({ code: 'OFF_CENTER', label: '얼굴이 한쪽으로 치우쳤어요', blocking: false });
-          if (metrics.brightness < 62) issues.push({ code: 'DARK', label: '사진이 어두워요. 조명을 밝게', blocking: false });
-          if (metrics.brightness > 226) issues.push({ code: 'BRIGHT', label: '사진이 너무 밝아요. 역광을 피해주세요', blocking: false });
-
-          return {
-            ok: true,
-            palette,
-            signature,
-            metrics,
-            issues,
-          };
-        }
+        return {
+          ok: true,
+          palette,
+          signature,
+          metrics,
+          issues,
+        };
       } catch (e) {
-        console.warn('[MediaPipe] 감지 실패, 색상 기반 폴백:', e);
+        console.warn('[MediaPipe] 감지 결과 해석 실패, 색상 기반 폴백:', e);
       }
     }
 

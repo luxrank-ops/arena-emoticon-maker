@@ -24,6 +24,9 @@ import { track } from '@/lib/analytics';
 import {
   PAYWALL_SURFACE,
   free4CompleteEventProps,
+  hasPaywallEventTracked,
+  markPaywallEventTracked,
+  paywallEventId,
   paywallViewEventProps,
   shouldTrackFree4Complete,
   shouldTrackPaywallView,
@@ -112,12 +115,14 @@ export function PackViewer({
   const lockWatermark = initialPack.preview?.watermark ?? PREVIEW_WATERMARK;
   /** 잠금 해제 결제 SKU — paywall_view 계측과 결제 버튼이 같은 값을 쓴다. */
   const unlockSku = exportState?.unlockSku ?? 'pack-unlock-single';
+  /** 전환 계측 1회 키(sessionStorage)와 event_id 에 쓰는 팩 id */
+  const packId = initialPack.id;
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const previewBatchRef = useRef(false);
   const finalBatchRef = useRef(false);
-  /** 전환 계측 1회 가드 — StrictMode·리렌더에서도 paywall·free4 이벤트가 중복되지 않게 */
+  /** 전환 계측 1회 가드 — ref(같은 마운트) + sessionStorage(새로고침·리마운트 후에도 유지) */
   const paywallViewTrackedRef = useRef(false);
   const free4CompleteTrackedRef = useRef(false);
   const [finalErrors, setFinalErrors] = useState<Record<string, string>>({});
@@ -257,17 +262,25 @@ export function PackViewer({
   //  · free4_complete — 무료 4컷 미리보기가 다 그려진 순간 1회
   //  · paywall_view — 잠금 블록(#unlock)이 화면에 나타날 때 1회(sku)
   //  · paywall_click — 잠금 블록 CheckoutButton 이 surface:'pack_paywall' 로 기존 checkout_click 에 싣는다
+  //  · 1회 가드 = ref + sessionStorage(팩 id·sku 키) — 새로고침·리마운트로 ref 가 초기화돼도 재발화 0건
+  //  · event_id = 같은 탭 세션·같은 팩이면 같은 값(GA4 중복 방지 속성)
   useEffect(() => {
-    if (!shouldTrackFree4Complete({ previewLocked, previewReady, previewTotal, alreadyTracked: free4CompleteTrackedRef.current })) return;
+    const alreadyTracked = free4CompleteTrackedRef.current
+      || hasPaywallEventTracked('free4_complete', packId, unlockSku);
+    if (!shouldTrackFree4Complete({ previewLocked, previewReady, previewTotal, alreadyTracked })) return;
     free4CompleteTrackedRef.current = true;
-    track('free4_complete', free4CompleteEventProps(previewTotal, unlockSku));
-  }, [previewLocked, previewReady, previewTotal, unlockSku]);
+    markPaywallEventTracked('free4_complete', packId, unlockSku);
+    track('free4_complete', free4CompleteEventProps(previewTotal, unlockSku, paywallEventId('free4_complete', packId, unlockSku)));
+  }, [packId, previewLocked, previewReady, previewTotal, unlockSku]);
 
   useEffect(() => {
-    if (!shouldTrackPaywallView({ locked, alreadyTracked: paywallViewTrackedRef.current })) return;
+    const alreadyTracked = paywallViewTrackedRef.current
+      || hasPaywallEventTracked('paywall_view', packId, unlockSku);
+    if (!shouldTrackPaywallView({ locked, alreadyTracked })) return;
     paywallViewTrackedRef.current = true;
-    track('paywall_view', paywallViewEventProps(unlockSku));
-  }, [locked, unlockSku]);
+    markPaywallEventTracked('paywall_view', packId, unlockSku);
+    track('paywall_view', paywallViewEventProps(unlockSku, paywallEventId('paywall_view', packId, unlockSku)));
+  }, [packId, locked, unlockSku]);
 
   async function downloadOne(f: FrameView) {
     if (locked || (initialPack.preview && !f.finalizedAt)) { setSheetNotice(t('이 컷의 고화질 완성이 끝나면 저장할 수 있어요.', 'Save this cut after full-quality completion.')); return; }
