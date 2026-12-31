@@ -31,6 +31,15 @@ const ENTITLED_SUBSCRIPTION_STATES = new Set([
   'SUBSCRIPTION_STATE_ACTIVE',
   'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
 ]);
+/**
+ * 해지됐지만 아직 만료되지 않은 구독 — expiryTime 이 미래인 동안만 자격을 유지한다.
+ *  · Play: SUBSCRIPTION_STATE_CANCELED = "canceled but not expired yet". 해지 고객은 결제한 주기 끝까지 이용한다.
+ *  · ON_HOLD·PAUSED·PENDING·EXPIRED·PENDING_PURCHASE_CANCELED 는 자격이 없다.
+ */
+const CANCELED_SUBSCRIPTION_STATE = 'SUBSCRIPTION_STATE_CANCELED';
+
+/** 구매 직후 acknowledge 가 실패한 건을 이 시간 넘게 확인하지 못하면 경보 로그를 남긴다. */
+export const PLAY_ACK_WARN_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export class PlayPurchaseError extends Error {
   code: string;
@@ -160,7 +169,7 @@ function text(value: unknown): string {
 }
 
 /** 구글 응답 → 자격 판단 (INAPP: purchaseState 0, SUBS: subscriptionState) */
-export function interpretPurchase(kind: 'INAPP' | 'SUBS', payload: Record<string, unknown>): GooglePurchaseResult {
+export function interpretPurchase(kind: 'INAPP' | 'SUBS', payload: Record<string, unknown>, now = Date.now()): GooglePurchaseResult {
   if (kind === 'INAPP') {
     const state = String(payload.purchaseState ?? '');
     return {
@@ -176,9 +185,12 @@ export function interpretPurchase(kind: 'INAPP' | 'SUBS', payload: Record<string
   const state = text(payload.subscriptionState) || 'unknown';
   const lineItems = Array.isArray(payload.lineItems) ? (payload.lineItems as Record<string, unknown>[]) : [];
   const expiry = lineItems.map((item) => text(item.expiryTime)).filter(Boolean).sort().pop();
+  const expiryMs = expiry ? Date.parse(expiry) : NaN;
+  // 해지(CANCELED)는 만료 전이면 허용, 만료 시각이 지났거나 알 수 없으면 차단한다.
+  const canceledButNotExpired = state === CANCELED_SUBSCRIPTION_STATE && Number.isFinite(expiryMs) && expiryMs > now;
   return {
     kind,
-    active: ENTITLED_SUBSCRIPTION_STATES.has(state),
+    active: ENTITLED_SUBSCRIPTION_STATES.has(state) || canceledButNotExpired,
     purchaseState: state,
     acknowledged: text(payload.acknowledgementState) === '1',
     orderId: text(payload.latestOrderId) || undefined,
@@ -251,7 +263,12 @@ export async function verifyAndRecordPlayPurchase(userId: string, input: PlayVer
   const result = await fetchPlayPurchase({ productId, purchaseToken, kind: input.kind });
   let acknowledged = result.acknowledged;
   if (result.active && !acknowledged) {
-    acknowledged = await acknowledgePlayPurchase({ productId, purchaseToken, kind: result.kind });
+    try {
+      acknowledged = await acknowledgePlayPurchase({ productId, purchaseToken, kind: result.kind });
+    } catch {
+      // 일시 오류로 즉시 확인이 실패해도 자격 기록은 남긴다 — 재검증 크론이 다시 acknowledge 한다(3일 자동환불 방지).
+      acknowledged = false;
+    }
   }
   const now = new Date().toISOString();
   const id = playPurchaseId(productId, purchaseToken);
@@ -333,16 +350,19 @@ export async function revokePlayPurchase(purchaseToken: string, reason: string):
 /**
  * 구매 재검증(환불·만료 회수). 크론이 호출한다.
  *  · 구매 토큰을 다시 조회해 자격이 사라졌으면 REVOKED 로 바꾼다.
- *  · 서비스 계정이 없으면 아무것도 바꾸지 않고 skipped 로 알린다.
+ *  · 활성인데 아직 acknowledge 되지 않은 구매는 여기서 한 번 더 acknowledge 한다(즉시 확인이 실패했던 건 보조).
+ *    이 재시도로도 확인되지 않으면 unacknowledged 로 집계하고, 마지막 검증에서 24시간을 넘기면 경보 로그를 남긴다.
+ *  · 서비스 계정이 없으면 아무것도 바꾸지 않고 configured:false 로 알린다.
  */
-export async function revalidatePlayEntitlements(limit = 25): Promise<{ configured: boolean; checked: number; revoked: number }> {
-  if (!playVerificationConfigured()) return { configured: false, checked: 0, revoked: 0 };
+export async function revalidatePlayEntitlements(limit = 25): Promise<{ configured: boolean; checked: number; revoked: number; unacknowledged: number }> {
+  if (!playVerificationConfigured()) return { configured: false, checked: 0, revoked: 0, unacknowledged: 0 };
   const targets = await withDB((db) => db.playPurchases
     .filter((item) => item.status === 'ACTIVE')
     .sort((a, b) => a.verifiedAt.localeCompare(b.verifiedAt))
     .slice(0, Math.max(1, Math.min(200, limit)))
     .map((item) => ({ productId: item.productId, purchaseToken: item.purchaseToken, kind: item.kind })));
   let revoked = 0;
+  let unacknowledged = 0;
   for (const target of targets) {
     try {
       const result = await fetchPlayPurchase(target);
@@ -350,13 +370,32 @@ export async function revalidatePlayEntitlements(limit = 25): Promise<{ configur
         if (await revokePlayPurchase(target.purchaseToken, `REVALIDATE_${result.purchaseState}`)) revoked += 1;
         continue;
       }
-      await withDB((db) => {
+      let acknowledged = result.acknowledged;
+      if (!acknowledged) {
+        try {
+          acknowledged = await acknowledgePlayPurchase({ productId: target.productId, purchaseToken: target.purchaseToken, kind: result.kind });
+        } catch {
+          acknowledged = false;
+        }
+      }
+      // 미확인 건은 verifiedAt 을 그대로 두어 다음 크론에서도 먼저 재시도하고, 24시간을 넘기면 경보한다.
+      const ackState = await withDB((db) => {
         const record = db.playPurchases.find((item) => item.purchaseToken === target.purchaseToken);
-        if (!record) return;
+        if (!record) return 'missing' as const;
+        const stale = !acknowledged && Date.now() - Date.parse(record.verifiedAt) > PLAY_ACK_WARN_AFTER_MS;
         record.purchaseState = result.purchaseState;
         record.expiresAt = result.expiresAt ?? null;
-        record.verifiedAt = new Date().toISOString();
+        record.acknowledged = acknowledged;
+        if (acknowledged) record.verifiedAt = new Date().toISOString();
+        if (acknowledged) return 'ack' as const;
+        return stale ? 'stale' as const : 'retry' as const;
       });
+      if (ackState === 'retry' || ackState === 'stale') {
+        unacknowledged += 1;
+        if (ackState === 'stale') {
+          console.error(`[play-entitlements] acknowledge 미확인 24시간 초과 — productId=${target.productId}`);
+        }
+      }
     } catch (e) {
       // 404/410 = 구글에서 사라진 구매 → 자격 회수. 그 외(네트워크)는 다음 주기에 재시도.
       if (e instanceof PlayPurchaseError && e.code === 'PLAY_PURCHASE_NOT_FOUND') {
@@ -364,7 +403,7 @@ export async function revalidatePlayEntitlements(limit = 25): Promise<{ configur
       }
     }
   }
-  return { configured: true, checked: targets.length, revoked };
+  return { configured: true, checked: targets.length, revoked, unacknowledged };
 }
 
 /** 새 기록 id (다른 모듈에서 참조할 때) */

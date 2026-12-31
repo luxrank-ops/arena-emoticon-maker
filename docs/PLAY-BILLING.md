@@ -26,10 +26,11 @@
 ### 자격 판정 규칙
 
 1. 구매 토큰을 구글에 조회한다 (`purchases.products.get` / `purchases.subscriptionsv2.get`).
-2. 활성 상태(단품: `purchaseState=0`, 구독: `ACTIVE`·`IN_GRACE_PERIOD`)면 서버가 `:acknowledge` 를 호출한다 — 3일 내 미확인 시 구글 자동 환불.
+2. 활성 상태(단품: `purchaseState=0`, 구독: `ACTIVE`·`IN_GRACE_PERIOD`, `CANCELED` 는 `expiryTime` 이 미래인 동안만)면 서버가 `:acknowledge` 를 호출한다 — 3일 내 미확인 시 구글 자동 환불. 즉시 확인이 실패하면 기록은 남기고 재검증 크론이 다시 acknowledge 하며, 24시간 넘게 미확인인 건은 `unacknowledged` 로 집계하고 경보 로그를 남긴다.
 3. `play_purchases` 에 `userId` 기준으로 기록한다. **자격은 계정에 귀속**되고 기기·UA 와 무관하다.
 4. 요청마다 `status=ACTIVE` 이고 만료 전인 기록이 있을 때만 유료 기능(크레딧 무차감·워터마크 제거·전체 스타일·24컷·AI 생성)이 열린다.
-5. 환불·취소·만료는 재검증 크론이 `REVOKED` 로 바꿔 자격을 회수한다.
+5. 환불·취소·만료는 재검증 크론이 `REVOKED` 로 바꿔 자격을 회수한다. `ON_HOLD`·`PAUSED`·`PENDING`·`EXPIRED`·`PENDING_PURCHASE_CANCELED` 는 자격이 없다.
+6. 플레이 앱(TWA) 안에서는 웹(KG이니시스) 결제 버튼(`BuyNowButton`·`CheckoutButton`)을 숨기고, 주문 생성·결제 준비 API 도 TWA UA 를 409(`IAP_POLICY_RESTRICTED`)로 막는다.
 
 `TWA/` UA 는 "앱 안에서 실행 중"이라는 UI 힌트일 뿐이며, 위조해도 유료 기능이 열리지 않는다(P0-2 회귀는 `npm run test:play:billing` 이 막는다).
 
@@ -54,11 +55,14 @@
 5. AAB 업로드 → **앱 무결성 > 앱 서명 인증서 SHA-256** 을 `node scripts/update-assetlinks.mjs "…"` 로 추가·배포.
 6. 내부 테스트 트랙에서 설치 → 주소창 없는 전체화면인지, 결제 시트가 뜨는지 실기기 확인.
 7. 확인 후 `PLAY_BILLING_ENABLED=1` 로 바꿔 결제 버튼을 노출.
-8. 재검증 크론 스케줄 등록(예: 매일 1회 `GET /api/cron/play-entitlements`, `Authorization: Bearer $CRON_SECRET`).
+8. 재검증 크론 스케줄 — `worker/index.ts` `scheduled()` 의 job 목록(`purge`, `order-expiry`, `play-entitlements`)에 등록됨. 매일 03:00 KST(`0 18 * * *`) `GET /api/cron/play-entitlements` 를 호출한다(서비스 계정 시크릿이 없으면 `configured:false` 로 no-op).
 
 ## 5. 아직 없는 것 (출시 전 판단 필요)
 
 - Console 상품 등록 전이므로 **실제 결제 성립은 아직 불가**하다. 이 상태에서 `PLAY_BILLING_ENABLED=0` 이면 결제 버튼도 뜨지 않는다.
+- **운영 Worker 에 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 시크릿이 없다** — 구매 검증 API 는 503, 재검증 크론은 `configured:false` no-op 이다. 등록 전까지는 인앱결제가 성립하지 않는다.
+- **Play Billing 버튼(`PlayBillingButton`)은 아직 어느 화면에도 연결되지 않았다** — `PLAY_BILLING_ENABLED=1` 만으로는 구매 버튼이 뜨지 않는다. 어떤 상품을 Play 로 팔지(코드 기본값은 레거시 `emotihak_plus_monthly`·`emotihak_credits_20`, 현재 웹 판매는 완성팩 3종) 결정한 뒤 연결해야 한다.
+- 실시간 개발자 알림(RTDN) 수신 엔드포인트가 없다 — 현재는 매일 1회 크론 재검증만 한다. RTDN 을 쓰려면 Pub/Sub push 를 받는 라우트가 필요하다.
 - 구매 자격은 확인됐지만, 웹·앱 사이 크레딧 원장 연동(인앱 크레딧 지급)은 상품 정책 확정 후 연결해야 한다.
   현재 인앱결제는 "플레이 구매자 자격"만 만들고, 웹 크레딧 잔액을 직접 늘리지 않는다.
 - 구독 해지·플랜 변경 UI 는 없다(플레이 스토어 구독 관리로 이동).

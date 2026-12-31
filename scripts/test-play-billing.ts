@@ -82,6 +82,8 @@ check('미설정 상태에서 원장이 비어 있음', await withDB((db) => db.
 console.log('\n[4] 구글 API 스텁으로 검증 → acknowledge → 자격');
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
 const acknowledged: string[] = [];
+// acknowledge 가 일부러 실패하는 토큰 — 즉시 실패분을 재검증 크론이 재시도하는지 검증한다.
+const ackFailures = new Map<string, number>([['tok-unack-retry', 1], ['tok-unack-fail', 99]]);
 const server: Server = createServer((req, res) => {
   const url = req.url ?? '';
   if (url === '/token') {
@@ -90,6 +92,13 @@ const server: Server = createServer((req, res) => {
     return;
   }
   if (url.includes(':acknowledge')) {
+    const flaky = [...ackFailures.keys()].find((token) => url.includes(token));
+    if (flaky && (ackFailures.get(flaky) ?? 0) > 0) {
+      ackFailures.set(flaky, (ackFailures.get(flaky) ?? 0) - 1);
+      res.writeHead(503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'ack unavailable' }));
+      return;
+    }
     acknowledged.push(url);
     res.writeHead(204);
     res.end();
@@ -107,6 +116,11 @@ const server: Server = createServer((req, res) => {
     if (token === 'tok-refunded') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ purchaseState: 1, acknowledgementState: 1, orderId: 'GPA.1001' }));
+      return;
+    }
+    if (token === 'tok-unack-retry' || token === 'tok-unack-fail') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ purchaseState: 0, acknowledgementState: 0, orderId: 'GPA.1002' }));
       return;
     }
     if (token === 'tok-broken') {
@@ -133,6 +147,27 @@ const server: Server = createServer((req, res) => {
     if (token === 'sub-expired') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED', acknowledgementState: '1', lineItems: [] }));
+      return;
+    }
+    const future = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    const subsStates: Record<string, { state: string; expiry?: string }> = {
+      'sub-canceled-active': { state: 'SUBSCRIPTION_STATE_CANCELED', expiry: future },
+      'sub-canceled-expired': { state: 'SUBSCRIPTION_STATE_CANCELED', expiry: past },
+      'sub-grace': { state: 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', expiry: future },
+      'sub-onhold': { state: 'SUBSCRIPTION_STATE_ON_HOLD', expiry: future },
+      'sub-paused': { state: 'SUBSCRIPTION_STATE_PAUSED', expiry: future },
+      'sub-pending': { state: 'SUBSCRIPTION_STATE_PENDING' },
+    };
+    const stubSub = subsStates[token];
+    if (stubSub) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        subscriptionState: stubSub.state,
+        acknowledgementState: '1',
+        latestOrderId: 'GPA.2001',
+        lineItems: stubSub.expiry ? [{ expiryTime: stubSub.expiry }] : [],
+      }));
       return;
     }
     res.writeHead(404);
@@ -198,6 +233,41 @@ const revokedByCron = await playPurchases.revalidatePlayEntitlements();
 check('구글에서 사라진 구매는 회수', revokedByCron.revoked >= 1, JSON.stringify(revokedByCron));
 check('회수 후 자격 없음', await playPurchases.hasActivePlayEntitlement('usr_play') === false);
 
+console.log('\n[6b] acknowledge 보조 — 즉시 확인이 실패한 건을 크론이 재시도한다');
+const unackRetry = await playPurchases.verifyAndRecordPlayPurchase('usr_unack_retry', { productId: 'emotihak_credits_20', purchaseToken: 'tok-unack-retry' });
+check('즉시 acknowledge 실패해도 자격 기록은 남음 (ACTIVE·acknowledged=false)', unackRetry.status === 'ACTIVE' && unackRetry.acknowledged === false, JSON.stringify({ status: unackRetry.status, acknowledged: unackRetry.acknowledged }));
+const unackFail = await playPurchases.verifyAndRecordPlayPurchase('usr_unack_fail', { productId: 'emotihak_credits_20', purchaseToken: 'tok-unack-fail' });
+check('계속 실패하는 건도 기록은 남고 acknowledged=false', unackFail.status === 'ACTIVE' && unackFail.acknowledged === false);
+const cronAck = await playPurchases.revalidatePlayEntitlements();
+check('크론 재검증이 acknowledge 를 재시도해 성공', await withDB((db) => db.playPurchases.find((item) => item.purchaseToken === 'tok-unack-retry')?.acknowledged === true));
+check('여전히 미확인인 건은 unacknowledged 로 집계', cronAck.unacknowledged === 1, JSON.stringify(cronAck));
+// 24시간 넘게 미확인인 건은 경보 로그를 남기고 verifiedAt 을 그대로 둔다(다음 크론에서도 먼저 재시도).
+const staleBefore = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+await withDB((db) => {
+  const record = db.playPurchases.find((item) => item.purchaseToken === 'tok-unack-fail');
+  if (record) record.verifiedAt = staleBefore;
+});
+const cronAckStale = await playPurchases.revalidatePlayEntitlements();
+check('24시간 초과 미확인 건도 unacknowledged 로 남음', cronAckStale.unacknowledged === 1, JSON.stringify(cronAckStale));
+check('미확인 건의 verifiedAt 은 바꾸지 않는다', await withDB((db) => db.playPurchases.find((item) => item.purchaseToken === 'tok-unack-fail')?.verifiedAt === staleBefore));
+
+console.log('\n[6c] 자격 경계 — CANCELED+만료 전·IN_GRACE 허용, 그 밖 상태는 차단');
+const canceledActive = await playPurchases.verifyAndRecordPlayPurchase('usr_canceled', { productId: 'emotihak_plus_monthly', purchaseToken: 'sub-canceled-active', kind: 'SUBS' });
+check('해지(CANCELED)됐지만 만료 전 → ACTIVE 자격', canceledActive.status === 'ACTIVE' && await playPurchases.hasActivePlayEntitlement('usr_canceled') === true, JSON.stringify({ status: canceledActive.status, expiresAt: canceledActive.expiresAt }));
+const canceledExpired = await playPurchases.verifyAndRecordPlayPurchase('usr_canceled_expired', { productId: 'emotihak_plus_monthly', purchaseToken: 'sub-canceled-expired', kind: 'SUBS' });
+check('해지(CANCELED) + 만료 시각 지남 → REVOKED', canceledExpired.status === 'REVOKED' && await playPurchases.hasActivePlayEntitlement('usr_canceled_expired') === false, canceledExpired.status);
+const grace = await playPurchases.verifyAndRecordPlayPurchase('usr_grace', { productId: 'emotihak_plus_monthly', purchaseToken: 'sub-grace', kind: 'SUBS' });
+check('유예(IN_GRACE_PERIOD) → ACTIVE 자격', grace.status === 'ACTIVE' && await playPurchases.hasActivePlayEntitlement('usr_grace') === true, grace.status);
+for (const [token, account] of [['sub-onhold', 'usr_onhold'], ['sub-paused', 'usr_paused'], ['sub-pending', 'usr_pending']] as const) {
+  const blocked = await playPurchases.verifyAndRecordPlayPurchase(account, { productId: 'emotihak_plus_monthly', purchaseToken: token, kind: 'SUBS' });
+  check(`${token} → REVOKED (자격 없음)`, blocked.status === 'REVOKED' && await playPurchases.hasActivePlayEntitlement(account) === false, blocked.status);
+}
+const canceledBoundary = playPurchases.interpretPurchase('SUBS', {
+  subscriptionState: 'SUBSCRIPTION_STATE_CANCELED',
+  lineItems: [{ expiryTime: new Date(Date.now() + 1000).toISOString() }],
+}, Date.now() + 2000);
+check('CANCELED 는 만료 시각이 지나는 순간 자격이 끝난다 (now 경계)', canceledBoundary.active === false);
+
 console.log('\n[7] 상품 허용 목록');
 check('등록 상품 ID 는 허용', playPurchases.isAllowedPlayProduct('emotihak_credits_20') === true);
 check('임의 상품 ID 는 거부', playPurchases.isAllowedPlayProduct('hacked_sku') === false);
@@ -221,6 +291,12 @@ check('검증 엔드포인트는 로그인 필수', route.includes("isAuthentica
 check('검증 엔드포인트는 미설정 시 503', route.includes('PLAY_VERIFICATION_UNAVAILABLE'));
 check('검증 엔드포인트는 상품 허용 목록 검사', route.includes('isAllowedPlayProduct'));
 check('GENERATION_ADMIN_ONLY 기본값은 1 (원가 보호 유지)', /GENERATION_ADMIN_ONLY:\s*bindings\.text\("1"\)/.test(read('cloudflare.config.ts')));
+const workerEntry = read('worker/index.ts');
+check('worker scheduled 에 play-entitlements 크론 등록', workerEntry.includes('for (const job of ["purge", "order-expiry", "play-entitlements"])'));
+check('PLAY_BILLING_ENABLED 기본값은 0 유지', /PLAY_BILLING_ENABLED:\s*bindings\.text\("0"\)/.test(read('cloudflare.config.ts')));
+check('TWA 에서 웹 결제 버튼 숨김 (BuyNowButton)', read('src/components/payments/BuyNowButton.tsx').includes('isTWA'));
+check('TWA 에서 웹 결제 버튼 숨김 (CheckoutButton)', read('src/components/payments/CheckoutButton.tsx').includes('isTWA'));
+check('TWA 에서 주문 생성 차단 (checkout 409)', read('src/app/api/checkout/route.ts').includes('IAP_POLICY_RESTRICTED') && read('src/app/api/checkout/prepare/route.ts').includes('IAP_POLICY_RESTRICTED'));
 
 server.close();
 console.log(`\n결과: ${pass} 통과, ${failCount} 실패`);
