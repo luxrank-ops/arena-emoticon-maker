@@ -298,6 +298,29 @@ check('TWA 에서 웹 결제 버튼 숨김 (BuyNowButton)', read('src/components
 check('TWA 에서 웹 결제 버튼 숨김 (CheckoutButton)', read('src/components/payments/CheckoutButton.tsx').includes('isTWA'));
 check('TWA 에서 주문 생성 차단 (checkout 409)', read('src/app/api/checkout/route.ts').includes('IAP_POLICY_RESTRICTED') && read('src/app/api/checkout/prepare/route.ts').includes('IAP_POLICY_RESTRICTED'));
 
+console.log('\n[9] Play 2종 버튼 UI 연결 (TWA + PLAY_BILLING_ENABLED=1 일 때만)');
+const panel = read('src/components/payments/PlayBillingPanel.tsx');
+check('PlayBillingPanel 은 TWA 에서만 그린다', panel.includes('isTWA'));
+check('PlayBillingPanel 은 enabled(=PLAY_BILLING_ENABLED) 일 때만 노출', panel.includes('if (!inTWA || !enabled) return null;'));
+check('PlayBillingPanel 은 기존 Play 2종(Plus·20 이용권) 상수를 쓴다', panel.includes('PLAY_SUBSCRIPTION_PRODUCT_ID') && panel.includes('PLAY_CREDITS_PRODUCT_ID'));
+check('PlayBillingPanel 은 이전 구매 복원 버튼을 제공', panel.includes('이전 구매 복원') && panel.includes('/api/play/purchases/verify'));
+check('PlayBillingPanel 은 자격을 직접 열지 않음', !/localStorage|document\.cookie/.test(panel));
+const pricingPage = read('src/app/pricing/page.tsx');
+check('요금제 화면이 서버에서 PLAY_BILLING_ENABLED 를 읽어 패널에 넘김', pricingPage.includes('playBillingEnabled()') && pricingPage.includes('<PlayBillingPanel enabled={playBilling}'));
+check('요금제 화면이 BuyNowButton 에 같은 플래그를 넘김', (pricingPage.match(/playBillingEnabled=\{playBilling\}/g) ?? []).length === 2);
+const buyNow = read('src/components/payments/BuyNowButton.tsx');
+check('BuyNowButton 은 TWA + 플래그 1 이면 안내를 숨기고 패널에 맡김', buyNow.includes('if (playBillingEnabled) return null;'));
+check('BuyNowButton 은 TWA + 플래그 0 이면 기존 준비 중 안내 유지', buyNow.includes('인앱결제 상품을 준비 중입니다.'));
+check('BuyNowButton 의 비-TWA 분기는 그대로 (웹 결제 흐름 무변경)', buyNow.includes('onClick={() => void go()}') && buyNow.includes('POST'));
+check('PlayBillingButton 은 showRestore 옵션을 지원', read('src/components/payments/PlayBillingButton.tsx').includes('showRestore'));
+delete process.env.PLAY_BILLING_ENABLED;
+check('playBillingEnabled() 기본 = false', playPurchases.playBillingEnabled() === false);
+process.env.PLAY_BILLING_ENABLED = '1';
+check('playBillingEnabled() 는 "1" 일 때만 true', playPurchases.playBillingEnabled() === true);
+process.env.PLAY_BILLING_ENABLED = 'true';
+check('playBillingEnabled() 는 "true" 를 거부', playPurchases.playBillingEnabled() === false);
+delete process.env.PLAY_BILLING_ENABLED;
+
 server.close();
 console.log(`\n결과: ${pass} 통과, ${failCount} 실패`);
 process.exit(failCount ? 1 : 0);

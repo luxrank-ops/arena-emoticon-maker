@@ -15,11 +15,14 @@ export function PlayBillingButton({
   kind,
   label,
   className = 'btn-primary w-full',
+  showRestore = true,
 }: {
   productId: string;
   kind: 'INAPP' | 'SUBS';
   label: string;
   className?: string;
+  /** false 면 '이전 구매 복원' 버튼을 그리지 않는다(여러 상품을 묶은 패널이 복원 버튼을 하나만 둘 때) */
+  showRestore?: boolean;
 }) {
   const router = useRouter();
   const [supported, setSupported] = useState<boolean | null>(null);
@@ -90,13 +93,13 @@ export function PlayBillingButton({
       <button type="button" className={className} onClick={buy} disabled={busy || supported === false || !details}>
         {busy ? '진행 중…' : details && priceLabel ? `${label} · ${priceLabel}` : `${label} (준비 중)`}
       </button>
-      {supported ? (
+      {!supported ? (
+        <p className="mt-1 text-[11px] leading-relaxed text-sub">앱(플레이 스토어)에서 열면 인앱결제를 쓸 수 있어요.</p>
+      ) : showRestore ? (
         <button type="button" onClick={restore} disabled={busy} className="mt-1 w-full text-[11px] font-bold text-sub underline underline-offset-2">
           이전 구매 복원
         </button>
-      ) : (
-        <p className="mt-1 text-[11px] leading-relaxed text-sub">앱(플레이 스토어)에서 열면 인앱결제를 쓸 수 있어요.</p>
-      )}
+      ) : null}
       {notice ? <p role="status" className="mt-2 text-[11px] font-bold leading-relaxed text-primary-dark">{notice}</p> : null}
     </div>
   );
