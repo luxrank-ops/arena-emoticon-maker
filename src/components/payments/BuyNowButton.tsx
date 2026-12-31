@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@/lib/analytics';
+import { isTWA } from '@/lib/twa';
 
 /**
  * 바로구매 — 팩 ID 없이 서버 고정가 주문을 만들고 /checkout/[orderId] 주문 확인으로 보낸다.
  *  · 로그인이 필요하면 로그인 화면으로 보냈다가 `?buy=<sku>`로 돌아와 같은 주문 생성을 이어 간다.
  *  · 이 버튼은 주문서만 만든다. 실제 결제는 주문 확인 화면에서 필수 동의 후 결제창에서 일어난다.
+ *  · 플레이 앱(TWA) 안에서는 웹(KG이니시스) 결제 버튼을 숨긴다 — 앱 안 디지털 결제는 Play 인앱결제만 허용(Play 결제 정책).
  */
 export function BuyNowButton({
   sku,
@@ -29,7 +31,13 @@ export function BuyNowButton({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inTWA, setInTWA] = useState(false);
   const started = useRef(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- TWA detection uses a browser-only API.
+    setInTWA(isTWA());
+  }, []);
 
   const go = useCallback(async () => {
     setBusy(true);
@@ -56,11 +64,19 @@ export function BuyNowButton({
   }, [returnTo, router, sku]);
 
   useEffect(() => {
-    if (!autoStart || disabled || started.current) return;
+    if (!autoStart || disabled || inTWA || started.current || isTWA()) return;
     started.current = true;
     window.history.replaceState(null, '', returnTo);
     void go();
-  }, [autoStart, disabled, go, returnTo]);
+  }, [autoStart, disabled, go, inTWA, returnTo]);
+
+  if (inTWA) {
+    return (
+      <div className="w-full">
+        <p className="rounded-xl border border-line bg-cream p-3 text-center text-[11px] font-bold leading-relaxed text-sub">앱 안에서는 구글 플레이 인앱결제로만 구매할 수 있어요. 인앱결제 상품을 준비 중입니다.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full">

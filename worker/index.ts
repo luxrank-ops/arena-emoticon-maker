@@ -61,7 +61,10 @@ const worker = {
 
   /**
    * Cron Trigger (cloudflare.config.ts: 매일 18:00 UTC = 03:00 KST).
-   *  · 얼굴 파생 정보 24시간 내 파기 약속을 실제로 지키는 경로다.
+   *  · purge: 얼굴 파생 정보 24시간 내 파기 약속을 실제로 지키는 경로다.
+   *  · order-expiry: 24시간 지난 미결제 주문을 만료한다.
+   *  · play-entitlements: 플레이 구매를 다시 검증해 환불·만료 자격을 회수하고,
+   *    구매 직후 실패한 acknowledge 를 재시도한다(3일 내 미확인 시 구글 자동 환불 방지).
    *  · CRON_SECRET 이 없으면 조용히 넘어가지 않고 로그를 남긴다(설정 누락을 바로 알 수 있게).
    */
   async scheduled(_controller: any, env: any, ctx: any) {
@@ -71,7 +74,7 @@ const worker = {
       console.error("[cron] CRON_SECRET 이 없어 얼굴 파기 크론을 건너뜁니다");
       return;
     }
-    for (const job of ["purge", "order-expiry"]) {
+    for (const job of ["purge", "order-expiry", "play-entitlements"]) {
       try {
         const response = await (vinextHandler as any).fetch(
           new Request(`${CANONICAL_ORIGIN}/api/cron/${job}`, {

@@ -91,7 +91,7 @@ bubblewrap build --aab
 6. 생성형 AI 정책, 콘텐츠 등급, 광고 여부, 앱 액세스, 대상 연령, 뉴스/건강 등 해당 선언을 완료합니다.
 7. target API 36 설정을 확인합니다. 현재 TWA는 minSdk 24, target/compileSdk 36입니다.
 8. 내부/비공개 테스트를 진행합니다. 해당하는 신규 개인 개발자 계정은 **12명 이상, 연속 14일** 테스트 요건이 있을 수 있으므로 Console에 표시되는 요건을 확인합니다.
-9. 프로덕션 제출 전 환불·라이선스 정책을 확정합니다. 환불·취소 자격 회수는 `play_purchases` 상태(ACTIVE→REVOKED)와 재검증 크론(`/api/cron/play-entitlements`)이 담당하며, 크론 스케줄 등록은 아직 남아 있습니다.
+9. 프로덕션 제출 전 환불·라이선스 정책을 확정합니다. 환불·취소 자격 회수는 `play_purchases` 상태(ACTIVE→REVOKED)와 재검증 크론(`/api/cron/play-entitlements`, `worker/index.ts` `scheduled()` 의 `play-entitlements` job — 매일 03:00 KST)이 담당합니다. 운영 Worker 에 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 시크릿을 등록해야 크론과 구매 검증이 실제로 동작합니다.
 10. 통신판매업 신고 정보와 최종 법률 검토를 완료합니다. 저장소의 임시 문구나 로컬 테스트 통과를 법적 승인·출시 승인으로 간주하지 마세요.
 
 ## 6. 스토어 목록 초안

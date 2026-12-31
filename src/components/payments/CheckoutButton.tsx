@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@/lib/analytics';
 import { checkoutClickProps } from '@/lib/paywall-analytics';
+import { isTWA } from '@/lib/twa';
 
 export function CheckoutButton({
   sku,
@@ -25,6 +26,12 @@ export function CheckoutButton({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inTWA, setInTWA] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- TWA detection uses a browser-only API.
+    setInTWA(isTWA());
+  }, []);
 
   async function go() {
     setBusy(true);
@@ -43,6 +50,15 @@ export function CheckoutButton({
       setError((e as Error).message);
       setBusy(false);
     }
+  }
+
+  if (inTWA) {
+    // 플레이 앱(TWA) 안에서는 웹(KG이니시스) 결제 버튼을 숨긴다 — 앱 안 디지털 결제는 Play 인앱결제만 허용(Play 결제 정책).
+    return (
+      <div className="w-full">
+        <p className="rounded-xl border border-line bg-cream p-3 text-center text-[11px] font-bold leading-relaxed text-sub">앱 안에서는 구글 플레이 인앱결제로만 구매할 수 있어요. 인앱결제 상품을 준비 중입니다.</p>
+      </div>
+    );
   }
 
   return (
