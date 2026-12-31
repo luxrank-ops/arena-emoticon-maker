@@ -3,11 +3,13 @@ import { BUSINESS } from '@/lib/business';
 import { PLAN_DISCLOSURES, PRICE_TIERS, won } from '@/lib/pricing';
 import { READY_PACK, readyPackSpecs } from '@/lib/direct-purchase';
 import { BuyNowButton } from '@/components/payments/BuyNowButton';
+import { PlayBillingPanel } from '@/components/payments/PlayBillingPanel';
 import { ReadyPackPreview } from '@/components/shop/ReadyPackPreview';
 import { DOWNLOAD_PERIOD_NOTICE } from '@/lib/download-policy';
 import { getCurrentUser } from '@/lib/session';
 import { isFullAccess, planLabel } from '@/lib/admin-access';
 import { checkoutSuspended, paymentsUnavailable } from '@/lib/payments';
+import { playBillingEnabled } from '@/lib/play-purchases';
 import { pageMetadata } from '@/lib/seo';
 import { getLocale } from '@/lib/i18n/server';
 import { tr } from '@/lib/i18n/locale';
@@ -68,6 +70,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const { buy } = await searchParams;
   const user = await getCurrentUser();
   const checkoutReady = !paymentsUnavailable() && !checkoutSuspended();
+  // TWA(플레이 앱) 안에서만 쓰는 Play 인앱결제 버튼 스위치 — 기본 0 이면 아무것도 그리지 않는다.
+  const playBilling = playBillingEnabled();
   return (
     <div className="wrap py-12">
       <div className="mx-auto max-w-2xl text-center">
@@ -78,6 +82,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
       </div>
       {!checkoutReady ? <p role="status" className="card-flat mx-auto mt-6 max-w-2xl p-4 text-center text-xs font-bold text-coralink">현재 신규 결제를 진행할 수 없습니다. 무료 미리보기와 구매 내역 조회는 계속 이용할 수 있고, 기존 주문의 승인 결과 확인·복구는 잠시 중단되어 있습니다. 카드 승인 여부는 카드사·결제사 앱에서 확인한 뒤 고객센터로 문의해 주세요.</p> : null}
       {isFullAccess(user) ? <div className="card-flat mt-6 p-4 text-sm text-sub"><strong className="text-ink">{planLabel(user)} 자격 확인됨</strong> · 기존 자격에 따른 이용 범위는 유지됩니다. 아래 가격은 신규 웹 단건 상품 안내입니다.</div> : null}
+      <PlayBillingPanel enabled={playBilling} className="mx-auto mt-6 max-w-2xl" />
       <section aria-labelledby="ready-pack" className="card mt-10 grid gap-6 p-6 md:grid-cols-[1fr_1.1fr]">
         <div>
           <span className="rounded-full border-2 border-ink bg-coral px-3 py-1 text-[11px] font-black text-white">바로 다운로드</span>
@@ -90,7 +95,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
             <li>· 다운로드 가능 기간: 결제일로부터 1년</li>
           </ul>
           <div className="mt-5 grid gap-2 sm:grid-cols-2">
-            <BuyNowButton sku={READY_PACK.sku} returnTo="/pricing" autoStart={buy === READY_PACK.sku && checkoutReady} disabled={!checkoutReady} label={checkoutReady ? '바로구매' : '결제 준비 중'} className="btn-primary w-full" />
+            <BuyNowButton sku={READY_PACK.sku} returnTo="/pricing" autoStart={buy === READY_PACK.sku && checkoutReady} playBillingEnabled={playBilling} disabled={!checkoutReady} label={checkoutReady ? '바로구매' : '결제 준비 중'} className="btn-primary w-full" />
             <Link href={READY_PACK.href} className="btn-ghost block w-full text-center">상품 상세 보기</Link>
           </div>
         </div>
@@ -106,7 +111,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
             <p className="mt-2 text-3xl font-black">{tier.priceLabel}<span className="text-xs font-bold text-sub"> {tier.unit}</span></p>
             <p className="mt-2 text-sm font-bold text-coralink">{tier.tagline}</p>
             <ul className="mt-4 flex-1 space-y-2 text-sm text-ink/80">{tier.points.map((point) => <li key={point}>· {point}</li>)}</ul>
-            <div className="mt-6"><BuyNowButton sku={tier.sku} returnTo="/pricing" autoStart={buy === tier.sku && checkoutReady} disabled={!checkoutReady} label={checkoutReady ? `${tier.priceLabel} 바로구매` : '결제 준비 중'} className="btn-primary w-full" /></div>
+            <div className="mt-6"><BuyNowButton sku={tier.sku} returnTo="/pricing" autoStart={buy === tier.sku && checkoutReady} playBillingEnabled={playBilling} disabled={!checkoutReady} label={checkoutReady ? `${tier.priceLabel} 바로구매` : '결제 준비 중'} className="btn-primary w-full" /></div>
             <p className="mt-2 text-center text-[10px] leading-relaxed text-sub">결제 후 1년 안에 같은 유형 미리보기 팩 1개에 적용 · 미사용 시 환불 가능</p>
             <Link href={tier.href} className="btn-ghost mt-2 block w-full text-center !py-2 text-xs">무료 4컷 미리보기 먼저 보기</Link>
           </div>

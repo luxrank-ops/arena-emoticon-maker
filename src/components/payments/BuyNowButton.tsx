@@ -18,6 +18,7 @@ export function BuyNowButton({
   className = 'btn-primary w-full',
   disabled,
   autoStart = false,
+  playBillingEnabled = false,
 }: {
   sku: string;
   label: string;
@@ -27,6 +28,8 @@ export function BuyNowButton({
   disabled?: boolean;
   /** 로그인 후 `?buy=<sku>`로 돌아왔을 때 자동으로 이어서 주문을 만든다 */
   autoStart?: boolean;
+  /** 서버에서 읽은 PLAY_BILLING_ENABLED === "1" — TWA 안에서 같은 화면의 PlayBillingPanel 이 결제 버튼을 맡는다 */
+  playBillingEnabled?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -71,6 +74,8 @@ export function BuyNowButton({
   }, [autoStart, disabled, go, inTWA, returnTo]);
 
   if (inTWA) {
+    // Play 인앱결제가 켜져 있으면 같은 화면의 PlayBillingPanel 이 Play 2종 버튼을 보여주므로 여기서는 안내를 겹쳐 그리지 않는다.
+    if (playBillingEnabled) return null;
     return (
       <div className="w-full">
         <p className="rounded-xl border border-line bg-cream p-3 text-center text-[11px] font-bold leading-relaxed text-sub">앱 안에서는 구글 플레이 인앱결제로만 구매할 수 있어요. 인앱결제 상품을 준비 중입니다.</p>

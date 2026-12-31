@@ -16,6 +16,7 @@
 | `src/lib/play-products.ts` | 상품 ID 상수(구독 1종·크레딧 1종). 서버·클라이언트 공용, 환경변수 미사용 |
 | `src/lib/play-billing.ts` | 브라우저 측 골격: `getDigitalGoodsService('https://play.google.com/billing')` → `getDetails` → `PaymentRequest` → 구매 토큰을 서버로 전송. **화면에서 자격을 열지 않는다** |
 | `src/components/payments/PlayBillingButton.tsx` | 구매 버튼 + '이전 구매 복원'. 상품이 콘솔에 없으면 "준비 중"으로 비활성 |
+| `src/components/payments/PlayBillingPanel.tsx` | 요금제 화면(`/pricing`)용 묶음 — **TWA 안에서 `PLAY_BILLING_ENABLED=1` 일 때만** 기존 Play 2종(`emotihak_plus_monthly` 구독 · `emotihak_credits_20` 단품) 버튼과 '이전 구매 복원' 버튼을 보여준다. 플래그가 0 이거나 일반 웹이면 아무것도 그리지 않는다(BuyNowButton 의 기존 "준비 중" 안내 유지, 웹 KG이니시스 결제 흐름 무변경) |
 | `src/app/api/play/purchases/verify/route.ts` | `POST` 구매 토큰 서버 검증·acknowledge·자격 기록(로그인 필수, 상품 허용 목록 검사), `GET` 내 자격 목록(토큰 미노출) |
 | `src/lib/play-purchases.ts` | Play Developer API 호출, 자격 판정, 환불 회수, 재검증 |
 | `src/app/api/cron/play-entitlements/route.ts` | 활성 구매 재검증 크론(환불·만료 회수). `CRON_SECRET` 보호 |
@@ -61,7 +62,7 @@
 
 - Console 상품 등록 전이므로 **실제 결제 성립은 아직 불가**하다. 이 상태에서 `PLAY_BILLING_ENABLED=0` 이면 결제 버튼도 뜨지 않는다.
 - **운영 Worker 에 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 시크릿이 없다** — 구매 검증 API 는 503, 재검증 크론은 `configured:false` no-op 이다. 등록 전까지는 인앱결제가 성립하지 않는다.
-- **Play Billing 버튼(`PlayBillingButton`)은 아직 어느 화면에도 연결되지 않았다** — `PLAY_BILLING_ENABLED=1` 만으로는 구매 버튼이 뜨지 않는다. 어떤 상품을 Play 로 팔지(코드 기본값은 레거시 `emotihak_plus_monthly`·`emotihak_credits_20`, 현재 웹 판매는 완성팩 3종) 결정한 뒤 연결해야 한다.
+- **Play 2종 UI 연결은 요금제 화면(`/pricing`)의 `PlayBillingPanel` 에만 있다** — 앱(TWA) 안에서 `PLAY_BILLING_ENABLED=1` 이면 그 화면의 `BuyNowButton`(웹 결제)은 안내 대신 숨겨지고 패널의 `emotihak_plus_monthly`(월 구독)·`emotihak_credits_20`(20 이용권) 버튼과 '이전 구매 복원' 버튼이 뜬다. `PLAY_BILLING_ENABLED=0`(기본)이면 패널은 아무것도 그리지 않고 기존 "준비 중" 안내만 보인다. 팩 잠금 해제(`CheckoutButton`)·`/shop/original` 의 TWA 안내는 그대로다 — Play 상품과 팩 완성권 SKU 가 달라 연결하지 않았다.
 - 실시간 개발자 알림(RTDN) 수신 엔드포인트가 없다 — 현재는 매일 1회 크론 재검증만 한다. RTDN 을 쓰려면 Pub/Sub push 를 받는 라우트가 필요하다.
 - 구매 자격은 확인됐지만, 웹·앱 사이 크레딧 원장 연동(인앱 크레딧 지급)은 상품 정책 확정 후 연결해야 한다.
   현재 인앱결제는 "플레이 구매자 자격"만 만들고, 웹 크레딧 잔액을 직접 늘리지 않는다.
