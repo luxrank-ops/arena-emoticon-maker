@@ -43,7 +43,7 @@
 | `PLAY_PACKAGE_NAME` | 아니오 | 기본 `com.emotihak.app` |
 | `PLAY_PRODUCT_IDS` | 아니오 | 콘솔 상품 ID 를 쉼표로. 비우면 코드 기본값 2종 |
 | `PLAY_BILLING_ENABLED` | 아니오 | `1` 일 때만 요금제 화면에 플레이 결제 버튼 노출(기본 0) |
-| `PLAY_VERIFY_WITH_FIREBASE_SA` | 아니오 | Firebase 서비스 계정에 Play 권한을 준 경우 `1` |
+| `PLAY_VERIFY_WITH_FIREBASE_SA` | 아니오 | Firebase 서비스 계정에 Play 권한을 준 경우 `1` — 2026-12-31 부터 `cloudflare.config.ts` 에 `"1"` 로 고정. Play Console 에 초대한 `emotihak-firestore@gen-lang-client-0593440339.iam.gserviceaccount.com` 에 재무 데이터 보기·주문 및 구독 관리 권한을 부여해 기존 `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY` 로 검증한다(`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 이 있으면 그쪽이 우선). `PLAY_BILLING_ENABLED` 는 `"0"` 유지 |
 | `PLAY_DAILY_GENERATION_LIMIT` | 아니오 | 구매자 1인당 KST 일일 AI 생성 시도 상한(기본 96) |
 
 ## 4. Console·기기에서 해야 하는 것 (코드 밖)
@@ -61,7 +61,7 @@
 ## 5. 아직 없는 것 (출시 전 판단 필요)
 
 - Console 상품 등록 전이므로 **실제 결제 성립은 아직 불가**하다. 이 상태에서 `PLAY_BILLING_ENABLED=0` 이면 결제 버튼도 뜨지 않는다.
-- **운영 Worker 에 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 시크릿이 없다** — 구매 검증 API 는 503, 재검증 크론은 `configured:false` no-op 이다. 등록 전까지는 인앱결제가 성립하지 않는다.
+- **운영 Worker 에 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 시크릿은 없다** — 대신 2026-12-31 부터 `PLAY_VERIFY_WITH_FIREBASE_SA="1"` 로 Firebase 서비스 계정(`FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`, Play Console 에 초대·권한 부여 완료)을 구매 검증 계정으로 쓴다. `PLAY_BILLING_ENABLED="0"` 이라 화면의 구매 버튼은 아직 뜨지 않고, 실제 결제 성립은 Console 상품 등록·테스트 결제 후 `1` 전환 때 가능하다(권한 전파에 시간이 걸리면 검증 호출이 일시적으로 401/403 일 수 있다).
 - **Play 2종 UI 연결은 요금제 화면(`/pricing`)의 `PlayBillingPanel` 에만 있다** — 앱(TWA) 안에서 `PLAY_BILLING_ENABLED=1` 이면 그 화면의 `BuyNowButton`(웹 결제)은 안내 대신 숨겨지고 패널의 `emotihak_plus_monthly`(월 구독)·`emotihak_credits_20`(20 이용권) 버튼과 '이전 구매 복원' 버튼이 뜬다. `PLAY_BILLING_ENABLED=0`(기본)이면 패널은 아무것도 그리지 않고 기존 "준비 중" 안내만 보인다. 팩 잠금 해제(`CheckoutButton`)·`/shop/original` 의 TWA 안내는 그대로다 — Play 상품과 팩 완성권 SKU 가 달라 연결하지 않았다.
 - 실시간 개발자 알림(RTDN) 수신 엔드포인트가 없다 — 현재는 매일 1회 크론 재검증만 한다. RTDN 을 쓰려면 Pub/Sub push 를 받는 라우트가 필요하다.
 - 구매 자격은 확인됐지만, 웹·앱 사이 크레딧 원장 연동(인앱 크레딧 지급)은 상품 정책 확정 후 연결해야 한다.

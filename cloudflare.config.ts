@@ -66,6 +66,11 @@ export default defineConfig({
       // (구매 검증에 쓰는 GOOGLE_PLAY_SERVICE_ACCOUNT_JSON 은 Secret 으로만 둔다.)
       PLAY_PACKAGE_NAME: bindings.text("com.emotihak.app"),
       PLAY_BILLING_ENABLED: bindings.text("0"),
+      // 2026-12-31: Play Console 에 초대한 Firebase 서비스 계정(emotihak-firestore@…)에
+      // 재무 데이터 보기·주문 및 구독 관리 권한을 부여 → 전용 GOOGLE_PLAY_SERVICE_ACCOUNT_JSON 없이
+      // 기존 FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY 로 구매 검증(androidpublisher)을 호출한다.
+      // PLAY_BILLING_ENABLED 는 "0" 유지 — 요금제 화면의 구매 버튼은 열지 않는다.
+      PLAY_VERIFY_WITH_FIREBASE_SA: bindings.text("1"),
       ASSETS: bindings.assets(),
       IMAGES: bindings.images(),
       STORE_KV: bindings.kv({ id: "cf10a2fa249a4c80b1163ea04948162e" }),

@@ -294,6 +294,7 @@ check('GENERATION_ADMIN_ONLY 기본값은 1 (원가 보호 유지)', /GENERATION
 const workerEntry = read('worker/index.ts');
 check('worker scheduled 에 play-entitlements 크론 등록', workerEntry.includes('for (const job of ["purge", "order-expiry", "play-entitlements"])'));
 check('PLAY_BILLING_ENABLED 기본값은 0 유지', /PLAY_BILLING_ENABLED:\s*bindings\.text\("0"\)/.test(read('cloudflare.config.ts')));
+check('PLAY_VERIFY_WITH_FIREBASE_SA=1 로 Firebase SA 구매검증 연결', /PLAY_VERIFY_WITH_FIREBASE_SA:\s*bindings\.text\("1"\)/.test(read('cloudflare.config.ts')));
 check('TWA 에서 웹 결제 버튼 숨김 (BuyNowButton)', read('src/components/payments/BuyNowButton.tsx').includes('isTWA'));
 check('TWA 에서 웹 결제 버튼 숨김 (CheckoutButton)', read('src/components/payments/CheckoutButton.tsx').includes('isTWA'));
 check('TWA 에서 주문 생성 차단 (checkout 409)', read('src/app/api/checkout/route.ts').includes('IAP_POLICY_RESTRICTED') && read('src/app/api/checkout/prepare/route.ts').includes('IAP_POLICY_RESTRICTED'));
