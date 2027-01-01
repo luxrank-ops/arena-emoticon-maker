@@ -1,5 +1,5 @@
 import { fixedPackSaleReady } from '@/lib/fixed-pack';
-import { uaIsTWA } from '@/lib/twa';
+import { reqIsTWA } from '@/lib/twa';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { bypassesRateLimit } from '@/lib/admin-access';
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   try {
     const forbidden = validateAuthRequest(req); if (forbidden) return forbidden;
     const user = await getCurrentUser();
-    if (uaIsTWA(req.headers.get('user-agent') ?? '')) return fail('IAP_POLICY_RESTRICTED', '앱 안에서는 웹 디지털 결제를 제공하지 않습니다.', 409);
+    if (reqIsTWA(req)) return fail('IAP_POLICY_RESTRICTED', '앱 안에서는 웹 디지털 결제를 제공하지 않습니다.', 409);
     const limited = enforceRateLimit(user.id, 'confirm', RATE_LIMITS.confirm);
     if (limited && !bypassesRateLimit(user)) return limited;
     if (paymentsUnavailable()) return paymentsUnavailableResponse();

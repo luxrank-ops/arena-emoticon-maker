@@ -10,6 +10,13 @@
   "orientation": "portrait",
   "lang": "ko",
   "dir": "ltr",
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "com.emotihak.app",
+      "url": "https://play.google.com/store/apps/details?id=com.emotihak.app"
+    }
+  ],
   "background_color": "#FAF8FF",
   "theme_color": "#6E29F5",
   "icons": [

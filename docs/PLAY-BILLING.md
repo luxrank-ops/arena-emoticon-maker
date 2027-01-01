@@ -31,9 +31,22 @@
 3. `play_purchases` 에 `userId` 기준으로 기록한다. **자격은 계정에 귀속**되고 기기·UA 와 무관하다.
 4. 요청마다 `status=ACTIVE` 이고 만료 전인 기록이 있을 때만 유료 기능(크레딧 무차감·워터마크 제거·전체 스타일·24컷·AI 생성)이 열린다.
 5. 환불·취소·만료는 재검증 크론이 `REVOKED` 로 바꿔 자격을 회수한다. `ON_HOLD`·`PAUSED`·`PENDING`·`EXPIRED`·`PENDING_PURCHASE_CANCELED` 는 자격이 없다.
-6. 플레이 앱(TWA) 안에서는 웹(KG이니시스) 결제 버튼(`BuyNowButton`·`CheckoutButton`)을 숨기고, 주문 생성·결제 준비 API 도 TWA UA 를 409(`IAP_POLICY_RESTRICTED`)로 막는다.
+6. 플레이 앱(TWA) 안에서는 웹(KG이니시스) 결제 버튼(`BuyNowButton`·`CheckoutButton`·`PayPanel`)을 숨기고, 주문 생성·결제 준비 API 도 TWA 신호가 있으면 409(`IAP_POLICY_RESTRICTED`)로 막는다. Play 결제 버튼(`PlayBillingPanel`)도 같은 TWA 판별을 쓴다.
 
-`TWA/` UA 는 "앱 안에서 실행 중"이라는 UI 힌트일 뿐이며, 위조해도 유료 기능이 열리지 않는다(P0-2 회귀는 `npm run test:play:billing` 이 막는다).
+### TWA 판별 (OR 신호 · `src/lib/twa.ts`)
+
+Chrome 의 TWA 는 기본 UA 에 `TWA/` 토큰을 넣지 않는다(Chrome 이 UA 를 제어하므로 앱이 붙일 수 없다). 그래서 판별은 환경 신호의 OR 이며, 미들웨어(`src/middleware.ts`)가 `reqIsTWA(req)` 로 정규화해 `x-emotihak-play: 1` 요청 헤더와 `emotime_play=1` 응답 쿠키를 세팅한다. 라우트 핸들러(`/api/checkout`·`/api/checkout/prepare`)는 `reqIsTWA(req)` 로 같은 OR 신호를 직접 검사한다.
+
+| 신호 | 위치 | 비고 |
+|---|---|---|
+| UA `TWA/` 토큰 | `uaIsTWA(ua)` | 구형·커스텀 WebView 호환(Chrome TWA 기본 UA 에는 없음) |
+| referrer `android-app://com.emotihak.app` | `referrerIsTWA()` — 클라이언트 `document.referrer`, 서버 `Referer` 헤더 | 앱 실행 첫 진입 신호 |
+| 시작 URL `?src=play` | `searchIsTWA()` — `URLSearchParams` | 진입 링크·다음 TWA 빌드의 `startUrl` 용 |
+| `emotime_play=1` 쿠키 · sessionStorage | `cookieFlagIsTWA()` | 판별 성공 시 저장(`Path=/; SameSite=Lax; Secure` on HTTPS, 세션 쿠키) → SSR/API 도 즉시 인식 |
+| `x-emotihak-play: 1` 요청 헤더 | `reqIsTWA(req)` | 미들웨어가 위 신호를 정규화해 전달 |
+| `navigator.getInstalledRelatedApps()` 보조 | `confirmTWAFromRelatedApps()` / `detectTWA()` | `display-mode: standalone` 이면서 설치 앱이 `com.emotihak.app` 일 때만(일반 Chrome 탭·홈 화면 PWA 오탐 방지). `display-mode: standalone` 단독은 판별에 쓰지 않는다 |
+
+이 신호들은 "앱 안에서 실행 중"이라는 UI·차단 힌트일 뿐이며, 위조해도 유료 기능이 열리지 않는다(자격은 서버가 구매 토큰을 검증한 `playVerified` 로만 판정, P0-2 회귀는 `npm run test:play:billing` 과 `npm run test:twa` 가 막는다).
 
 ## 3. 환경변수 / Secret
 
@@ -72,7 +85,8 @@
 ## 6. 검증
 
 ```bash
-npm run test:play:billing      # 검증·acknowledge·환불 회수·UA 회귀 방지 (구글 API 스텁)
+npm run test:play:billing      # 검증·acknowledge·환불 회수·TWA 신호 회귀 방지 (구글 API 스텁)
+npm run test:twa               # TWA OR 신호(UA·referrer·?src=play·쿠키·일반 Chrome=false) 회귀
 npm run test:play:static       # TWA 매니페스트·assetlinks
 npm run test:launch            # 요금제·문구·CTA 정적 점검
 DATA_DIR=/tmp/emotime-play STORE_BACKEND=file npm run test:play

@@ -3,7 +3,7 @@ import { bypassesRateLimit } from '@/lib/admin-access';
 import { validateAuthRequest } from '@/lib/auth-api';
 import { z } from 'zod';
 import { checkoutSuspended, checkoutSuspendedResponse, paymentProvider, paymentsUnavailable, paymentsUnavailableResponse } from '@/lib/payments';
-import { uaIsTWA } from '@/lib/twa';
+import { reqIsTWA } from '@/lib/twa';
 import { fail, handleError, ok } from '@/lib/api';
 import { getCurrentUser } from '@/lib/session';
 import { isPurchasableSku, SKUS, unlockSkuForPack } from '@/lib/pricing';
@@ -37,7 +37,8 @@ export async function POST(req: Request) {
     // 바로구매 권리는 계정에 기록되어 기기를 바꿔도 이어서 써야 하므로 회원 로그인이 필요하다.
     if (product !== 'pack' && !user.isAuthenticated) return fail('LOGIN_REQUIRED', '바로구매는 로그인 후 이용할 수 있어요.', 401);
     // TWA 환경 신호는 구매 증명이 아니다. 앱 내 웹 디지털 결제를 차단하고 마켓 검증·복구로 안내한다.
-    if (uaIsTWA(req.headers.get('user-agent') ?? '')) {
+    // UA `TWA/` 토큰 · `emotime_play=1` 쿠키 · `x-emotihak-play: 1` 헤더 · referer · `?src=play` OR 판별.
+    if (reqIsTWA(req)) {
       return fail('IAP_POLICY_RESTRICTED', '앱 안에서는 웹 디지털 결제를 제공하지 않습니다. 마켓 구매 확인·복구를 이용해 주세요.', 409);
     }
 

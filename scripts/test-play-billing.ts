@@ -295,13 +295,13 @@ const workerEntry = read('worker/index.ts');
 check('worker scheduled 에 play-entitlements 크론 등록', workerEntry.includes('for (const job of ["purge", "order-expiry", "play-entitlements"])'));
 check('PLAY_BILLING_ENABLED 기본값은 0 유지', /PLAY_BILLING_ENABLED:\s*bindings\.text\("0"\)/.test(read('cloudflare.config.ts')));
 check('PLAY_VERIFY_WITH_FIREBASE_SA=1 로 Firebase SA 구매검증 연결', /PLAY_VERIFY_WITH_FIREBASE_SA:\s*bindings\.text\("1"\)/.test(read('cloudflare.config.ts')));
-check('TWA 에서 웹 결제 버튼 숨김 (BuyNowButton)', read('src/components/payments/BuyNowButton.tsx').includes('isTWA'));
-check('TWA 에서 웹 결제 버튼 숨김 (CheckoutButton)', read('src/components/payments/CheckoutButton.tsx').includes('isTWA'));
+check('TWA 에서 웹 결제 버튼 숨김 (BuyNowButton)', read('src/components/payments/BuyNowButton.tsx').includes('detectTWA') && read('src/components/payments/BuyNowButton.tsx').includes('isTWA'));
+check('TWA 에서 웹 결제 버튼 숨김 (CheckoutButton)', read('src/components/payments/CheckoutButton.tsx').includes('detectTWA'));
 check('TWA 에서 주문 생성 차단 (checkout 409)', read('src/app/api/checkout/route.ts').includes('IAP_POLICY_RESTRICTED') && read('src/app/api/checkout/prepare/route.ts').includes('IAP_POLICY_RESTRICTED'));
 
 console.log('\n[9] Play 2종 버튼 UI 연결 (TWA + PLAY_BILLING_ENABLED=1 일 때만)');
 const panel = read('src/components/payments/PlayBillingPanel.tsx');
-check('PlayBillingPanel 은 TWA 에서만 그린다', panel.includes('isTWA'));
+check('PlayBillingPanel 은 TWA 에서만 그린다', panel.includes('detectTWA'));
 check('PlayBillingPanel 은 enabled(=PLAY_BILLING_ENABLED) 일 때만 노출', panel.includes('if (!inTWA || !enabled) return null;'));
 check('PlayBillingPanel 은 기존 Play 2종(Plus·20 이용권) 상수를 쓴다', panel.includes('PLAY_SUBSCRIPTION_PRODUCT_ID') && panel.includes('PLAY_CREDITS_PRODUCT_ID'));
 check('PlayBillingPanel 은 이전 구매 복원 버튼을 제공', panel.includes('이전 구매 복원') && panel.includes('/api/play/purchases/verify'));
