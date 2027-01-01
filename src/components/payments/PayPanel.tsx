@@ -8,7 +8,7 @@ import { won } from '@/lib/pricing';
 import { DOWNLOAD_PERIOD_LABEL } from '@/lib/download-policy';
 import { BUSINESS } from '@/lib/business';
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, portoneMethodOptions, type PaymentMethod } from '@/lib/payment-methods';
-import { isTWA } from '@/lib/twa';
+import { detectTWA } from '@/lib/twa';
 
 export function PayPanel({ orderId, amount, title, provider, clientKey, available, kind, product = 'pack', storeId = '', channelKey = '', methods = ['CARD'], boundMethod, buyerEmail = '', buyerName = '', packId, packTitle, recoveryAvailable = true }: {
   orderId: string; amount: number; title: string; credits: number; provider: string; clientKey: string; available: boolean;
@@ -29,8 +29,10 @@ export function PayPanel({ orderId, amount, title, provider, clientKey, availabl
   const methodRef = useRef<WidgetPaymentMethodWidget | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- TWA detection uses a browser-only API.
-    setInTWA(isTWA());
+    let cancelled = false;
+    // 공통 TWA OR 신호 + 비동기 확정(getInstalledRelatedApps) 결과를 반영한다.
+    void detectTWA().then((detected) => { if (!cancelled) setInTWA(detected); });
+    return () => { cancelled = true; };
   }, []);
   const twaCreditBlocked = inTWA && kind !== 'goods';
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@/lib/analytics';
-import { isTWA } from '@/lib/twa';
+import { detectTWA, isTWA } from '@/lib/twa';
 
 /**
  * 바로구매 — 팩 ID 없이 서버 고정가 주문을 만들고 /checkout/[orderId] 주문 확인으로 보낸다.
@@ -38,8 +38,10 @@ export function BuyNowButton({
   const started = useRef(false);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- TWA detection uses a browser-only API.
-    setInTWA(isTWA());
+    let cancelled = false;
+    // 공통 TWA OR 신호 + 비동기 확정(getInstalledRelatedApps) 결과를 반영한다.
+    void detectTWA().then((detected) => { if (!cancelled) setInTWA(detected); });
+    return () => { cancelled = true; };
   }, []);
 
   const go = useCallback(async () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { isTWA } from '@/lib/twa';
+import { detectTWA, isTWA } from '@/lib/twa';
 import { HIDDEN_AT_KEY, homeFor, shouldReturnHome } from '@/lib/app-launch';
 
 // 앱(플레이스토어 TWA·홈 화면 PWA)을 다시 열면 안드로이드가 마지막으로 보던 페이지를
@@ -16,6 +16,12 @@ function isAppMode(): boolean {
 }
 
 export function AppLaunchHome() {
+  useEffect(() => {
+    // 앱(TWA) 신호를 루트 레이아웃에서 한 번 확정해 sessionStorage·쿠키에 남긴다.
+    // 이후 SSR·API 요청도 미들웨어가 이 쿠키를 읽어 TWA 로 인식한다.
+    void detectTWA();
+  }, []);
+
   useEffect(() => {
     if (!isAppMode()) return;
     const onVisibility = () => {

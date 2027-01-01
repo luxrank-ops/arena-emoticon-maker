@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PLAY_CREDITS_PRODUCT_ID, PLAY_SUBSCRIPTION_PRODUCT_ID } from '@/lib/play-products';
 import { listPlayPurchases } from '@/lib/play-billing';
-import { isTWA } from '@/lib/twa';
+import { detectTWA } from '@/lib/twa';
 import { PlayBillingButton } from '@/components/payments/PlayBillingButton';
 
 /**
@@ -34,8 +34,10 @@ export function PlayBillingPanel({
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- TWA detection uses a browser-only API.
-    setInTWA(isTWA());
+    let cancelled = false;
+    // 공통 TWA OR 신호 + 비동기 확정(getInstalledRelatedApps) 결과를 반영한다.
+    void detectTWA().then((detected) => { if (!cancelled) setInTWA(detected); });
+    return () => { cancelled = true; };
   }, []);
 
   if (!inTWA || !enabled) return null;
